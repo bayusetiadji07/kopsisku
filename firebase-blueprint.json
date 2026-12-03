@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private Google-authenticated player profile metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player Google display name.",
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address.",
+          "maxLength": 120
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Google account avatar URL.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoUrl", "createdAt", "updatedAt"]
+    },
+    "GameSave": {
+      "title": "GameSave",
+      "description": "Cloud save state for a player's Koperasi Juara playthrough.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the save owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profile": {
+          "type": "object",
+          "description": "In-game student cooperative manager profile (name, uniform, gradeLevel, gender)."
+        },
+        "currentMap": {
+          "type": "string",
+          "enum": ["school", "wholesale"],
+          "description": "Current active map identifier."
+        },
+        "playerX": {
+          "type": "number",
+          "description": "Player X coordinate in world pixels."
+        },
+        "playerY": {
+          "type": "number",
+          "description": "Player Y coordinate in world pixels."
+        },
+        "chapter": {
+          "type": "integer",
+          "description": "Current story chapter (1 to 6)."
+        },
+        "stepIndex": {
+          "type": "integer",
+          "description": "Current story quest step index."
+        },
+        "storyCompleted": {
+          "type": "boolean",
+          "description": "Whether all 6 chapters have been completed."
+        },
+        "cash": {
+          "type": "number",
+          "description": "Koperasi cash balance in Rupiah."
+        },
+        "satisfaction": {
+          "type": "number",
+          "description": "Customer satisfaction rating from 0 to 5."
+        },
+        "numeracyPoints": {
+          "type": "integer",
+          "description": "Total numeracy score points."
+        },
+        "categoryStats": {
+          "type": "object",
+          "description": "Breakdown of numeracy attempts, correct count, and points per category."
+        },
+        "day": {
+          "type": "integer",
+          "description": "Current in-game school day counter."
+        },
+        "timeMinutes": {
+          "type": "integer",
+          "description": "Current in-game clock in minutes since midnight."
+        },
+        "stock": {
+          "type": "object",
+          "description": "Koperasi shelf stock levels for alatTulis, snack, and atribut."
+        },
+        "pricesSet": {
+          "type": "boolean",
+          "description": "Whether initial Koperasi selling prices were set."
+        },
+        "challengesSolved": {
+          "type": "integer",
+          "description": "Count of numeracy challenges solved."
+        },
+        "soundEnabled": {
+          "type": "boolean",
+          "description": "Whether Web Audio SFX/BGM is unmuted."
+        },
+        "bgmVolume": {
+          "type": "number",
+          "description": "Background music gain level from 0 to 1."
+        },
+        "queueTimerEnabled": {
+          "type": "boolean",
+          "description": "Whether cashier queue impatience timer is enabled."
+        },
+        "pendingDeliveryBoxes": {
+          "type": "boolean",
+          "description": "Whether stock delivery boxes are pending animation on return to school."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when cloud save was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when cloud save was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "profile",
+        "currentMap",
+        "playerX",
+        "playerY",
+        "chapter",
+        "stepIndex",
+        "storyCompleted",
+        "cash",
+        "satisfaction",
+        "numeracyPoints",
+        "categoryStats",
+        "day",
+        "timeMinutes",
+        "stock",
+        "pricesSet",
+        "challengesSolved",
+        "soundEnabled",
+        "bgmVolume",
+        "queueTimerEnabled",
+        "pendingDeliveryBoxes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private Google-authenticated user profile documents isolated per UID."
+    },
+    "/saves/{userId}": {
+      "schema": { "$ref": "#/entities/GameSave" },
+      "description": "Per-user cloud save state for Koperasi Juara."
+    }
+  }
+}

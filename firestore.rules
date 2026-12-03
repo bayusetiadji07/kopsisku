@@ -1,0 +1,170 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.photoUrl is string && data.photoUrl.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlayerProfile(p) {
+      return p is map
+        && p.keys().hasAll(['name', 'uniform', 'gradeLevel', 'gender'])
+        && p.keys().hasOnly(['name', 'uniform', 'gradeLevel', 'gender'])
+        && p.name is string && p.name.size() >= 1 && p.name.size() <= 30
+        && p.uniform in ['smp-biru', 'pramuka', 'batik-hijau', 'osis-merah']
+        && p.gradeLevel in [7, 8, 9]
+        && p.gender in ['male', 'female'];
+    }
+
+    function isValidShelfStock(s) {
+      return s is map
+        && s.keys().hasAll(['alatTulis', 'snack', 'atribut'])
+        && s.keys().hasOnly(['alatTulis', 'snack', 'atribut'])
+        && s.alatTulis is number && s.alatTulis >= 0 && s.alatTulis <= 100
+        && s.snack is number && s.snack >= 0 && s.snack <= 100
+        && s.atribut is number && s.atribut >= 0 && s.atribut <= 100;
+    }
+
+    function isValidCatStat(stat) {
+      return stat is map
+        && stat.keys().hasAll(['attempts', 'correct', 'points'])
+        && stat.keys().hasOnly(['attempts', 'correct', 'points'])
+        && stat.attempts is int && stat.attempts >= 0 && stat.attempts <= 100000
+        && stat.correct is int && stat.correct >= 0 && stat.correct <= 100000
+        && stat.points is int && stat.points >= 0 && stat.points <= 10000000;
+    }
+
+    function isValidCategoryStats(stats) {
+      return stats is map
+        && stats.keys().hasAll(['Bilangan', 'Konversi Satuan', 'Persentase', 'Data', 'Proporsi'])
+        && stats.keys().hasOnly(['Bilangan', 'Konversi Satuan', 'Persentase', 'Data', 'Proporsi'])
+        && isValidCatStat(stats['Bilangan'])
+        && isValidCatStat(stats['Konversi Satuan'])
+        && isValidCatStat(stats['Persentase'])
+        && isValidCatStat(stats['Data'])
+        && isValidCatStat(stats['Proporsi']);
+    }
+
+    function isValidGameSave(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'profile', 'currentMap', 'playerX', 'playerY',
+          'chapter', 'stepIndex', 'storyCompleted', 'cash', 'satisfaction',
+          'numeracyPoints', 'categoryStats', 'day', 'timeMinutes', 'stock',
+          'pricesSet', 'challengesSolved', 'soundEnabled', 'bgmVolume',
+          'queueTimerEnabled', 'pendingDeliveryBoxes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'profile', 'currentMap', 'playerX', 'playerY',
+          'chapter', 'stepIndex', 'storyCompleted', 'cash', 'satisfaction',
+          'numeracyPoints', 'categoryStats', 'day', 'timeMinutes', 'stock',
+          'pricesSet', 'challengesSolved', 'soundEnabled', 'bgmVolume',
+          'queueTimerEnabled', 'pendingDeliveryBoxes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId && isValidId(data.ownerId)
+        && isValidPlayerProfile(data.profile)
+        && data.currentMap in ['school', 'wholesale']
+        && data.playerX is number && data.playerX >= 0 && data.playerX <= 2000
+        && data.playerY is number && data.playerY >= 0 && data.playerY <= 2000
+        && data.chapter is int && data.chapter >= 1 && data.chapter <= 6
+        && data.stepIndex is int && data.stepIndex >= 0 && data.stepIndex <= 50
+        && data.storyCompleted is bool
+        && data.cash is number && data.cash >= 0 && data.cash <= 1000000000
+        && data.satisfaction is number && data.satisfaction >= 0 && data.satisfaction <= 5
+        && data.numeracyPoints is int && data.numeracyPoints >= 0 && data.numeracyPoints <= 10000000
+        && isValidCategoryStats(data.categoryStats)
+        && data.day is int && data.day >= 1 && data.day <= 3650
+        && data.timeMinutes is int && data.timeMinutes >= 0 && data.timeMinutes <= 1440
+        && isValidShelfStock(data.stock)
+        && data.pricesSet is bool
+        && data.challengesSolved is int && data.challengesSolved >= 0 && data.challengesSolved <= 100000
+        && data.soundEnabled is bool
+        && data.bgmVolume is number && data.bgmVolume >= 0 && data.bgmVolume <= 1
+        && data.queueTimerEnabled is bool
+        && data.pendingDeliveryBoxes is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /saves/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidGameSave(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidGameSave(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'profile', 'currentMap', 'playerX', 'playerY',
+          'chapter', 'stepIndex', 'storyCompleted', 'cash', 'satisfaction',
+          'numeracyPoints', 'categoryStats', 'day', 'timeMinutes', 'stock',
+          'pricesSet', 'challengesSolved', 'soundEnabled', 'bgmVolume',
+          'queueTimerEnabled', 'pendingDeliveryBoxes', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
+  }
+}

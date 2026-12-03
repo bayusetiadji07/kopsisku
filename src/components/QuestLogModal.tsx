@@ -1,0 +1,272 @@
+import { useState } from 'react';
+import { CheckCircle2, Circle, Download, Star, X } from 'lucide-react';
+import { CHAPTER_TITLES } from '../data/storyData';
+import {
+  ChapterNumber,
+  GameSaveState,
+  NumeracyCategory,
+  QuestStep,
+  ResolvedDevice,
+} from '../types/game';
+import { downloadRekapCSV, formatRupiah } from '../utils/storage';
+
+interface QuestLogModalProps {
+  open: boolean;
+  onClose: () => void;
+  save: GameSaveState;
+  activeStep: QuestStep | null;
+  displayDevice?: ResolvedDevice;
+}
+
+const CATEGORIES: NumeracyCategory[] = [
+  'Bilangan',
+  'Konversi Satuan',
+  'Persentase',
+  'Data',
+  'Proporsi',
+];
+
+export function QuestLogModal({
+  open,
+  onClose,
+  save,
+  activeStep,
+  displayDevice = 'desktop',
+}: QuestLogModalProps) {
+  const [tab, setTab] = useState<'misi' | 'rekap'>('misi');
+
+  if (!open) return null;
+
+  const isIfp = displayDevice === 'ifp';
+
+  const {
+    chapter,
+    storyCompleted,
+    cash,
+    stock,
+    pricesSet,
+    challengesSolved,
+    satisfaction,
+    numeracyPoints,
+    categoryStats,
+  } = save;
+
+  const avgStock = Math.round(
+    (stock.alatTulis + stock.snack + stock.atribut) / 3
+  );
+  const koperasiStatus = storyCompleted
+    ? 'Sehat & Juara'
+    : chapter >= 4
+    ? 'Membaik Pesat'
+    : chapter >= 2
+    ? 'Mulai Stabil'
+    : 'Kritis (Butuh Stok)';
+
+  return (
+    <div className="fixed inset-0 z-40 bg-[#1C1411]/65 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 safe-pt safe-pb">
+      <div
+        className={`w-full ${
+          isIfp ? 'max-w-4xl p-6 sm:p-7' : 'max-w-2xl p-4 sm:p-6'
+        } max-h-[90dvh] overflow-y-auto scroll-touch bg-[#FFFBF2] border-2 border-[#3E2723] rounded-2xl shadow-2xl text-[#2C1E18]`}
+      >
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E5D3B3]">
+          <div>
+            <h2 className="font-display text-xl sm:text-2xl font-bold">
+              Buku Misi & Rekap Numerasi
+            </h2>
+            <p className="text-xs sm:text-sm text-[#6D5647] mt-0.5">
+              {save.profile.name} · Kelas {save.profile.gradeLevel} · Poin Numerasi:{' '}
+              <span className="font-mono-num font-bold text-[#1E3A8A]">
+                {numeracyPoints}
+              </span>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] min-w-[44px] rounded-xl border border-[#DFCDAE] hover:bg-[#F5ECD8] flex items-center justify-center cursor-pointer"
+            aria-label="Tutup"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Segmented Tabs */}
+        <div className="mt-4 flex items-center gap-1.5 p-1 bg-[#F5ECD8] rounded-xl border border-[#E5D3B3]">
+          <button
+            type="button"
+            onClick={() => setTab('misi')}
+            className={`flex-1 min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'misi'
+                ? 'bg-white text-[#2C1E18] shadow-sm'
+                : 'text-[#6D5647] hover:text-[#2C1E18]'
+            }`}
+          >
+            Misi & Status Koperasi
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('rekap')}
+            className={`flex-1 min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'rekap'
+                ? 'bg-white text-[#2C1E18] shadow-sm'
+                : 'text-[#6D5647] hover:text-[#2C1E18]'
+            }`}
+          >
+            Rekap Numerasi & CSV
+          </button>
+        </div>
+
+        {tab === 'misi' ? (
+          <>
+            {/* Active Objective */}
+            <div className="mt-4 p-4 rounded-xl bg-[#FEF3C7] border border-[#F59E0B]/40">
+              <p className="text-xs font-semibold text-[#92400E]">
+                {storyCompleted ? 'Status Cerita' : activeStep?.chapterTitle}
+              </p>
+              <p className="font-display text-base sm:text-lg font-bold text-[#2C1E18] mt-1">
+                {storyCompleted
+                  ? 'Seluruh 6 Bab Cerita Selesai!'
+                  : activeStep?.objective}
+              </p>
+              <p className="text-sm text-[#5D473A] mt-1">
+                {storyCompleted
+                  ? 'Kamu dapat terus melayani antrean istirahat, menghadapi kejadian acak, atau mengunduh Rekap CSV di tab sebelah.'
+                  : activeStep?.hint}
+              </p>
+            </div>
+
+            {/* Koperasi Health Metrics */}
+            <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3 rounded-xl bg-white border border-[#E5D3B3]">
+                <p className="text-xs text-[#6D5647]">Kas Koperasi</p>
+                <p className="font-mono-num text-sm sm:text-base font-bold text-[#0F766E] mt-1">
+                  {formatRupiah(cash)}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-white border border-[#E5D3B3]">
+                <p className="text-xs text-[#6D5647]">Kepuasan Siswa</p>
+                <p className="font-mono-num text-sm sm:text-base font-bold text-[#B45309] mt-1 inline-flex items-center gap-1">
+                  <Star className="w-4 h-4 fill-[#F59E0B] text-[#D97706]" />
+                  <span>{satisfaction.toFixed(1)} / 5.0</span>
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-white border border-[#E5D3B3]">
+                <p className="text-xs text-[#6D5647]">Rata-rata Stok</p>
+                <p className="font-mono-num text-sm sm:text-base font-bold text-[#2C1E18] mt-1">
+                  {avgStock}% · {pricesSet ? 'Harga Ada' : 'Belum Harga'}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-white border border-[#E5D3B3]">
+                <p className="text-xs text-[#6D5647]">Kondisi</p>
+                <p className="text-sm font-bold text-[#B45309] mt-1">
+                  {koperasiStatus}
+                </p>
+              </div>
+            </div>
+
+            {/* 6 Chapters Overview */}
+            <div className="mt-5">
+              <h3 className="text-sm font-bold text-[#3E2723] mb-2">
+                Daftar Bab Cerita ({challengesSolved} tantangan selesai)
+              </h3>
+              <div className="space-y-2">
+                {([1, 2, 3, 4, 5, 6] as ChapterNumber[]).map((num) => {
+                  const isDone = storyCompleted || num < chapter;
+                  const isCurrent = !storyCompleted && num === chapter;
+                  return (
+                    <div
+                      key={num}
+                      className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-sm ${
+                        isCurrent
+                          ? 'bg-[#ECFDF5] border-[#0F766E] font-semibold text-[#064E3B]'
+                          : isDone
+                          ? 'bg-white border-[#E5D3B3] text-[#5D473A]'
+                          : 'bg-[#FAF5EB] border-[#E5D3B3]/70 text-[#8C715D]'
+                      }`}
+                    >
+                      {isDone ? (
+                        <CheckCircle2 className="w-4 h-4 text-[#0F766E] shrink-0" />
+                      ) : (
+                        <Circle
+                          className={`w-4 h-4 shrink-0 ${
+                            isCurrent ? 'text-[#0F766E]' : 'text-[#CBB695]'
+                          }`}
+                        />
+                      )}
+                      <span className="flex-1">{CHAPTER_TITLES[num]}</span>
+                      <span className="text-xs">
+                        {isDone ? 'Selesai' : isCurrent ? 'Aktif' : 'Terkunci'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="mt-4 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-white border border-[#E5D3B3]">
+              <div>
+                <p className="text-xs text-[#6D5647]">Ringkasan Skor Numerasi</p>
+                <p className="font-mono-num text-xl font-bold text-[#1E3A8A]">
+                  {numeracyPoints} Poin · {challengesSolved} Soal Tuntas
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => downloadRekapCSV(save)}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <Download className="w-4 h-4" />
+                <span>Unduh Rekap (CSV)</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-[#E5D3B3] bg-white">
+              <table className="w-full text-xs sm:text-sm text-left">
+                <thead className="bg-[#F5ECD8] text-[#3E2723]">
+                  <tr>
+                    <th className="px-3.5 py-2.5 font-bold">Kategori</th>
+                    <th className="px-3.5 py-2.5 font-bold text-right">Benar</th>
+                    <th className="px-3.5 py-2.5 font-bold text-right">Percobaan</th>
+                    <th className="px-3.5 py-2.5 font-bold text-right">Akurasi</th>
+                    <th className="px-3.5 py-2.5 font-bold text-right">Skor</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EFE4D0]">
+                  {CATEGORIES.map((cat) => {
+                    const st = categoryStats[cat];
+                    const acc =
+                      st.attempts > 0
+                        ? Math.round((st.correct / st.attempts) * 100)
+                        : 0;
+                    return (
+                      <tr key={cat}>
+                        <td className="px-3.5 py-2.5 font-semibold text-[#2C1E18]">
+                          {cat}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right font-mono-num">
+                          {st.correct}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right font-mono-num text-[#6D5647]">
+                          {st.attempts}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right font-mono-num text-[#0F766E] font-bold">
+                          {acc}%
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right font-mono-num font-bold text-[#1E3A8A]">
+                          {st.points}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,174 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    font-family: var(--font-sans);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.scroll-touch {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.touch-none-game {
+  touch-action: none;
+}
+
+.safe-pt {
+  padding-top: max(0.625rem, env(safe-area-inset-top));
+}
+
+.safe-pb {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.safe-px {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.logo-stroke-navy {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 7px #1e3a5f;
+  text-shadow: 0 4px 0 #142742, 0 7px 14px rgba(15, 23, 42, 0.32);
+}
+
+.logo-stroke-brown {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 7px #6b3410;
+  text-shadow: 0 4px 0 #4a2107, 0 7px 14px rgba(28, 20, 17, 0.35);
+}
+
+@media (max-width: 640px) {
+  .logo-stroke-navy {
+    -webkit-text-stroke: 5px #1e3a5f;
+    text-shadow: 0 3px 0 #142742, 0 5px 10px rgba(15, 23, 42, 0.28);
+  }
+  .logo-stroke-brown {
+    -webkit-text-stroke: 5px #6b3410;
+    text-shadow: 0 3px 0 #4a2107, 0 5px 10px rgba(28, 20, 17, 0.3);
+  }
+}
+
+.wood-panel {
+  background: linear-gradient(180deg, #8b552b 0%, #6d3e1c 55%, #593013 100%);
+  border: 2.5px solid #3c1e0b;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 232, 194, 0.3),
+    inset 0 -3px 0 rgba(45, 20, 6, 0.45),
+    0 10px 22px rgba(28, 20, 17, 0.35);
+}
+
+.wood-header-pill {
+  background: linear-gradient(180deg, #623719 0%, #4b2810 100%);
+  border: 1.5px solid #9c6638;
+  box-shadow: inset 0 2px 4px rgba(20, 10, 4, 0.5);
+}
+
+.clipboard-board {
+  background: linear-gradient(180deg, #cf8f55 0%, #b5733b 52%, #9a5d2c 100%);
+  border: 3px solid #593014;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 236, 209, 0.45),
+    inset 0 -4px 0 rgba(70, 34, 12, 0.35),
+    0 18px 36px rgba(28, 20, 17, 0.42);
+}
+
+.btn-glossy-orange {
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 45%, #ea580c 100%);
+  border: 2px solid #9a3412;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.55),
+    0 4px 0 #9a3412,
+    0 8px 16px rgba(154, 52, 18, 0.35);
+}
+
+.btn-glossy-orange:hover {
+  background: linear-gradient(180deg, #fcd34d 0%, #fbbf24 45%, #f97316 100%);
+}
+
+.btn-glossy-orange:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.4),
+    0 2px 0 #9a3412,
+    0 4px 8px rgba(154, 52, 18, 0.3);
+}
+
+.btn-glossy-emerald {
+  background: linear-gradient(180deg, #14b8a6 0%, #0f766e 60%, #115e59 100%);
+  border: 2px solid #064e3b;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.35),
+    0 4px 0 #064e3b,
+    0 8px 16px rgba(6, 78, 59, 0.3);
+}
+
+.btn-glossy-emerald:hover {
+  background: linear-gradient(180deg, #2dd4bf 0%, #0d9488 60%, #0f766e 100%);
+}
+
+.btn-glossy-gold {
+  background: linear-gradient(180deg, #fde047 0%, #facc15 48%, #eab308 100%);
+  border: 2px solid #fffbeb;
+  box-shadow:
+    0 0 0 2px #ca8a04,
+    inset 0 2px 0 rgba(255, 255, 255, 0.7),
+    0 4px 10px rgba(234, 179, 8, 0.45);
+}
+
+.btn-glossy-navy {
+  background: linear-gradient(180deg, #2b4c8c 0%, #1e3a6d 55%, #162b52 100%);
+  border: 1.5px solid #4d73b8;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 3px 0 #0f1d3a;
+}
+
+.btn-glossy-navy:hover {
+  background: linear-gradient(180deg, #345ba6 0%, #244580 55%, #1b3463 100%);
+}
+
