@@ -34,11 +34,11 @@ import {
 } from '../types/game';
 import { DISPLAY_MODE_OPTIONS } from '../utils/displayMode';
 import { formatRupiah } from '../utils/storage';
-import { CharacterPortrait } from './CharacterPortrait';
 import {
   KoperasiJuaraLogo,
   KoperasiStallSvg,
   SchoolBackdropSvg,
+  StudentFacePortrait,
   StudentMascotsIllustration,
   UniformIcon,
 } from './TitleArtwork';
@@ -436,8 +436,7 @@ export function TitleScreen({
 
                     <div className="relative flex items-center gap-4 p-4 rounded-2xl border-2 border-[#16A34A] bg-gradient-to-b from-[#DCFCE7] to-[#FFFFFF] shadow-sm">
                       <SelectedCheckBadge />
-                      <CharacterPortrait
-                        characterId="player"
+                      <StudentFacePortrait
                         uniform={existingSave.profile.uniform}
                         gender={existingSave.profile.gender}
                         size={74}
@@ -518,8 +517,7 @@ export function TitleScreen({
                               }`}
                             >
                               {active && <SelectedCheckBadge />}
-                              <CharacterPortrait
-                                characterId="player"
+                              <StudentFacePortrait
                                 uniform={uniform}
                                 gender={opt.id}
                                 size={46}

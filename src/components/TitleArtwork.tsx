@@ -286,6 +286,34 @@ export function KoperasiJuaraLogo({ compact = false }: { compact?: boolean }) {
 /**
  * Cheerful pair of Indonesian SMP Koperasi students wearing the selected uniform & KOPSIS apron.
  */
+export function StudentFacePortrait({
+  uniform,
+  gender,
+  size = 46,
+}: {
+  uniform: UniformId;
+  gender: PlayerGender;
+  size?: number;
+}) {
+  // Framed from the same painted students used for the mascots, so the face on
+  // the card is the character the player is about to pick -- same art, same
+  // uniform. File names follow the uniform ids, as the mascots' do.
+  return (
+    <span
+      className="shrink-0 inline-block rounded-full bg-gradient-to-b from-[#FFFFFF] to-[#E2E8F0] ring-2 ring-white shadow-[0_2px_6px_rgba(28,20,17,0.22)] overflow-hidden"
+      style={{ width: size, height: size }}
+    >
+      <img
+        src={`/assets/title/face-${gender}-${uniform}.webp`}
+        alt=""
+        aria-hidden="true"
+        decoding="async"
+        className="w-full h-full object-cover"
+      />
+    </span>
+  );
+}
+
 export function StudentMascotsIllustration({
   selectedUniform,
   selectedGender,
