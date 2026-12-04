@@ -34,10 +34,11 @@ import {
 } from '../types/game';
 import { DISPLAY_MODE_OPTIONS } from '../utils/displayMode';
 import { formatRupiah } from '../utils/storage';
-import { CharacterPortrait } from './CharacterPortrait';
 import {
   KoperasiJuaraLogo,
+  KoperasiStallSvg,
   SchoolBackdropSvg,
+  StudentFacePortrait,
   StudentMascotsIllustration,
   UniformIcon,
 } from './TitleArtwork';
@@ -89,14 +90,14 @@ function GoogleGIcon() {
 function DisplayModeIcon({ id }: { id: DisplayPreference }) {
   switch (id) {
     case 'mobile':
-      return <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />;
+      return <Smartphone className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />;
     case 'tablet':
-      return <Tablet className="w-4 h-4 shrink-0" aria-hidden="true" />;
+      return <Tablet className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />;
     case 'ifp':
-      return <Presentation className="w-4 h-4 shrink-0" aria-hidden="true" />;
+      return <Presentation className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />;
     case 'auto':
     default:
-      return <Monitor className="w-4 h-4 shrink-0" aria-hidden="true" />;
+      return <Monitor className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />;
   }
 }
 
@@ -108,11 +109,11 @@ function SectionRibbon({
   label: string;
 }) {
   return (
-    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-r-full rounded-l-md bg-gradient-to-r from-[#FDE047] via-[#FEF08A] to-[#FEF9C3] border border-[#CA8A04]/45 shadow-xs mb-1.5">
+    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-r-full rounded-l-md bg-gradient-to-r from-[#FDE047] via-[#FEF08A] to-[#FEF9C3] border border-[#CA8A04]/45 shadow-xs mb-2">
       <span className="text-[#78350F] shrink-0" aria-hidden="true">
         {icon}
       </span>
-      <span className="text-xs sm:text-[13px] font-extrabold text-[#3E2723] tracking-tight">
+      <span className="text-[13px] sm:text-[15px] font-extrabold text-[#3E2723] tracking-tight">
         {label}
       </span>
     </div>
@@ -201,9 +202,9 @@ export function TitleScreen({
   const woodenSidebarPanels = (
     <div className="space-y-2.5 w-full">
       {/* Mode Tampilan Wooden Card */}
-      <div className="wood-panel rounded-2xl p-2.5 text-white">
-        <div className="wood-header-pill rounded-full px-3 py-1 text-center mb-2">
-          <span className="text-xs sm:text-[13px] font-bold text-[#FEF3C7] tracking-wide">
+      <div className="wood-panel rounded-2xl p-3 text-white">
+        <div className="wood-header-pill rounded-full px-3.5 py-1.5 text-center mb-2.5">
+          <span className="text-[13px] sm:text-[15px] font-bold text-[#FEF3C7] tracking-wide">
             Mode Tampilan
           </span>
         </div>
@@ -215,7 +216,7 @@ export function TitleScreen({
                 key={opt.id}
                 type="button"
                 onClick={() => onChangeDisplayPreference(opt.id)}
-                className={`min-h-[38px] px-3 py-1.5 rounded-full flex items-center gap-2 text-xs sm:text-[13px] transition-transform active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 ${
+                className={`min-h-[42px] px-3.5 py-2 rounded-full flex items-center gap-2 text-[13px] sm:text-sm transition-transform active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 ${
                   active
                     ? 'btn-glossy-gold text-[#2C1E18] font-extrabold'
                     : 'btn-glossy-navy text-white font-semibold'
@@ -230,23 +231,23 @@ export function TitleScreen({
       </div>
 
       {/* Kontrol Permainan Wooden Card */}
-      <div className="wood-panel rounded-2xl p-2.5 text-white">
-        <div className="wood-header-pill rounded-full px-3 py-1 text-center mb-2">
-          <span className="text-xs sm:text-[13px] font-bold text-[#FEF3C7] tracking-wide">
+      <div className="wood-panel rounded-2xl p-3 text-white">
+        <div className="wood-header-pill rounded-full px-3.5 py-1.5 text-center mb-2.5">
+          <span className="text-[13px] sm:text-[15px] font-bold text-[#FEF3C7] tracking-wide">
             Kontrol Permainan
           </span>
         </div>
-        <ul className="space-y-1.5 text-[11px] sm:text-xs text-[#FEF3C7] px-1">
+        <ul className="space-y-2 text-xs sm:text-[13px] text-[#FEF3C7] px-1">
           <li className="flex items-center gap-2">
-            <Gamepad2 className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+            <Gamepad2 className="w-[18px] h-[18px] text-amber-300 shrink-0" aria-hidden="true" />
             <span className="leading-snug">WASD / Panah : Bergerak</span>
           </li>
           <li className="flex items-center gap-2">
-            <MousePointerClick className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+            <MousePointerClick className="w-[18px] h-[18px] text-amber-300 shrink-0" aria-hidden="true" />
             <span className="leading-snug">Klik / Ketuk : Pilih aksi</span>
           </li>
           <li className="flex items-center gap-2">
-            <Keyboard className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+            <Keyboard className="w-[18px] h-[18px] text-amber-300 shrink-0" aria-hidden="true" />
             <span className="leading-snug">E / Spasi : Interaksi / Aksi</span>
           </li>
         </ul>
@@ -256,8 +257,18 @@ export function TitleScreen({
 
   return (
     <div className="relative w-full h-dvh overflow-y-auto scroll-touch bg-[#60B4F7] text-[#2C1E18] safe-pt safe-pb safe-px">
-      {/* Sunny Schoolyard & Koperasi Backdrop */}
+      {/* Sunny Schoolyard & Koperasi Backdrop.
+          The drawn SVG paints instantly and stays as the fallback; the painted
+          plate layers over it once decoded. */}
       <SchoolBackdropSvg />
+      <img
+        src="/assets/title/schoolyard-bg.webp"
+        alt=""
+        aria-hidden="true"
+        decoding="async"
+        className="pointer-events-none absolute inset-0 w-full h-full object-cover"
+      />
+      <KoperasiStallSvg />
 
       {/* Main Responsive Stage */}
       <div
@@ -285,7 +296,7 @@ export function TitleScreen({
 
             {/* Desktop/IFP Bottom Split: Wooden Cards (Left) + Mascots (Right) */}
             <div className="hidden lg:flex items-end gap-3 xl:gap-4 mt-auto pt-2">
-              <div className="w-[212px] xl:w-[228px] shrink-0">
+              <div className="w-[240px] xl:w-[256px] shrink-0">
                 {woodenSidebarPanels}
               </div>
               <div className="flex-1 min-w-0 flex justify-center items-end">
@@ -308,24 +319,24 @@ export function TitleScreen({
                 {[0, 1].map((ring) => (
                   <div
                     key={ring}
-                    className="w-9 h-7 rounded-t-xl rounded-b-md bg-gradient-to-b from-[#F1F5F9] via-[#CBD5E1] to-[#64748B] border-2 border-[#334155] shadow-md flex items-center justify-center"
+                    className="w-11 h-8 rounded-t-xl rounded-b-md bg-gradient-to-b from-[#F1F5F9] via-[#CBD5E1] to-[#64748B] border-2 border-[#334155] shadow-md flex items-center justify-center"
                   >
-                    <div className="w-3.5 h-3.5 rounded-full bg-[#475569] border border-[#F8FAFC]" />
+                    <div className="w-4 h-4 rounded-full bg-[#475569] border border-[#F8FAFC]" />
                   </div>
                 ))}
               </div>
 
               {/* Cream Paper Sheet */}
-              <div className="relative bg-[#FFFDF7] rounded-[18px] border-2 border-[#7C4722]/35 px-3.5 sm:px-5 pt-5 pb-4 shadow-[inset_0_2px_8px_rgba(124,71,34,0.12)]">
+              <div className="relative bg-[#FFFDF7] rounded-[18px] border-2 border-[#7C4722]/35 px-3.5 sm:px-5 pt-4 pb-3 shadow-[inset_0_2px_8px_rgba(124,71,34,0.12)]">
                 {/* Royal Blue Header Banner */}
                 <div className="-mt-9 mb-2.5 flex justify-center">
-                  <div className="inline-flex items-center gap-2.5 px-5 sm:px-7 py-2 rounded-full bg-gradient-to-b from-[#2563EB] via-[#1D4ED8] to-[#1E3A8A] border-2 border-[#172554] shadow-[0_4px_0_#172554,0_8px_14px_rgba(30,58,138,0.3)]">
-                    <span className="w-7 h-7 rounded-lg bg-[#EFF6FF] border border-[#93C5FD] text-[#1D4ED8] flex items-center justify-center shrink-0">
-                      <ClipboardList className="w-4 h-4" aria-hidden="true" />
+                  <div className="inline-flex items-center gap-3 px-6 sm:px-8 py-2.5 rounded-full bg-gradient-to-b from-[#2563EB] via-[#1D4ED8] to-[#1E3A8A] border-2 border-[#172554] shadow-[0_4px_0_#172554,0_8px_14px_rgba(30,58,138,0.3)]">
+                    <span className="w-9 h-9 rounded-xl bg-[#EFF6FF] border border-[#93C5FD] text-[#1D4ED8] flex items-center justify-center shrink-0">
+                      <ClipboardList className="w-5 h-5" aria-hidden="true" />
                     </span>
                     <h2
                       className={`font-display font-extrabold text-white tracking-tight whitespace-nowrap ${
-                        isIfp ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl'
+                        isIfp ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'
                       }`}
                     >
                       {existingSave && !showNewForm
@@ -336,7 +347,7 @@ export function TitleScreen({
                 </div>
 
                 {/* Google Account Bar */}
-                <div className="mb-3 rounded-2xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2">
+                <div className="mb-2 rounded-2xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5">
                   {authUser ? (
                     <div className="flex items-center justify-between gap-2.5">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -386,7 +397,7 @@ export function TitleScreen({
                         <p className="text-xs font-extrabold text-[#1E293B]">
                           Simpan Progres dengan Akun Google
                         </p>
-                        <p className="text-[11px] text-[#5D473A] leading-tight">
+                        <p className="text-xs text-[#5D473A] leading-tight">
                           Masuk agar progres koperasi bisa dilanjutkan dari perangkat mana saja.
                         </p>
                       </div>
@@ -425,8 +436,7 @@ export function TitleScreen({
 
                     <div className="relative flex items-center gap-4 p-4 rounded-2xl border-2 border-[#16A34A] bg-gradient-to-b from-[#DCFCE7] to-[#FFFFFF] shadow-sm">
                       <SelectedCheckBadge />
-                      <CharacterPortrait
-                        characterId="player"
+                      <StudentFacePortrait
                         uniform={existingSave.profile.uniform}
                         gender={existingSave.profile.gender}
                         size={74}
@@ -470,7 +480,7 @@ export function TitleScreen({
                     </div>
                   </div>
                 ) : (
-                  <form onSubmit={handleSubmit} className="space-y-2.5">
+                  <form onSubmit={handleSubmit} className="space-y-2">
                     <p className="text-center text-xs sm:text-[13px] font-medium text-[#6D5647]">
                       Pilih karakter, isi nama, tingkat kelas, dan seragammu.
                     </p>
@@ -478,7 +488,7 @@ export function TitleScreen({
                     {/* 1. Pilih Karakter */}
                     <div>
                       <SectionRibbon
-                        icon={<Pencil className="w-3.5 h-3.5" />}
+                        icon={<Pencil className="w-4 h-4" />}
                         label="Pilih Karakter"
                       />
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -500,24 +510,23 @@ export function TitleScreen({
                               key={opt.id}
                               type="button"
                               onClick={() => handleSelectGender(opt.id)}
-                              className={`relative min-h-[52px] flex items-center gap-2.5 px-3 py-1.5 rounded-2xl text-left transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
+                              className={`relative min-h-[58px] flex items-center gap-3 px-3.5 py-2 rounded-2xl text-left transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
                                 active
                                   ? 'border-2 border-[#16A34A] bg-gradient-to-b from-[#DCFCE7] to-[#FFFFFF] shadow-sm'
                                   : 'border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9]'
                               }`}
                             >
                               {active && <SelectedCheckBadge />}
-                              <CharacterPortrait
-                                characterId="player"
+                              <StudentFacePortrait
                                 uniform={uniform}
                                 gender={opt.id}
-                                size={40}
+                                size={46}
                               />
                               <span className="min-w-0">
-                                <span className="block text-xs sm:text-sm font-extrabold text-[#1E293B] truncate">
+                                <span className="block text-sm sm:text-[15px] font-extrabold text-[#1E293B] truncate">
                                   {opt.label}
                                 </span>
-                                <span className="block text-[11px] text-[#5D473A] leading-tight">
+                                <span className="block text-xs text-[#5D473A] leading-tight">
                                   {opt.subtitle}
                                 </span>
                               </span>
@@ -531,7 +540,7 @@ export function TitleScreen({
                     <div>
                       <label htmlFor="player-name" className="inline-block cursor-pointer">
                         <SectionRibbon
-                          icon={<Pencil className="w-3.5 h-3.5" />}
+                          icon={<Pencil className="w-4 h-4" />}
                           label="Nama Pengurus"
                         />
                       </label>
@@ -547,14 +556,14 @@ export function TitleScreen({
                         placeholder={
                           gender === 'male' ? 'Contoh: Bima' : 'Contoh: Alya'
                         }
-                        className="w-full min-h-[40px] px-4 py-1.5 rounded-full bg-white border-2 border-[#CBD5E1] shadow-inner text-[#1E293B] text-sm sm:text-[15px] font-bold focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#93C5FD]"
+                        className="w-full min-h-[46px] px-4 py-2 rounded-full bg-white border-2 border-[#CBD5E1] shadow-inner text-[#1E293B] text-[15px] sm:text-base font-bold focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#93C5FD]"
                       />
                     </div>
 
                     {/* 3. Tingkat Kesulitan Numerasi */}
                     <div>
                       <SectionRibbon
-                        icon={<BarChart3 className="w-3.5 h-3.5" />}
+                        icon={<BarChart3 className="w-4 h-4" />}
                         label="Tingkat Kesulitan Numerasi"
                       />
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -565,17 +574,17 @@ export function TitleScreen({
                               key={g.grade}
                               type="button"
                               onClick={() => setGradeLevel(g.grade)}
-                              className={`relative p-2.5 rounded-2xl text-left transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 ${
+                              className={`relative p-3 rounded-2xl text-left transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 ${
                                 active
                                   ? 'border-2 border-[#CA8A04] bg-gradient-to-b from-[#FEF08A] to-[#FFFBEB] shadow-sm'
                                   : 'border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9]'
                               }`}
                             >
                               {active && <SelectedCheckBadge />}
-                              <span className="block text-xs sm:text-[13px] font-extrabold text-[#1E293B]">
+                              <span className="block text-[13px] sm:text-sm font-extrabold text-[#1E293B]">
                                 {g.label}
                               </span>
-                              <span className="block text-[11px] text-[#5D473A] leading-snug mt-0.5">
+                              <span className="block text-xs text-[#5D473A] leading-snug mt-0.5">
                                 {g.subtitle}
                               </span>
                             </button>
@@ -587,7 +596,7 @@ export function TitleScreen({
                     {/* 4. Warna Seragam */}
                     <div>
                       <SectionRibbon
-                        icon={<Shirt className="w-3.5 h-3.5" />}
+                        icon={<Shirt className="w-4 h-4" />}
                         label="Warna Seragam"
                       />
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -607,10 +616,10 @@ export function TitleScreen({
                               {active && <SelectedCheckBadge />}
                               <UniformIcon uniformId={opt.id} />
                               <span className="min-w-0">
-                                <span className="block text-xs sm:text-[13px] font-extrabold text-[#1E293B] truncate">
+                                <span className="block text-[13px] sm:text-sm font-extrabold text-[#1E293B] truncate">
                                   {opt.label}
                                 </span>
-                                <span className="block text-[11px] text-[#5D473A] leading-tight line-clamp-2">
+                                <span className="block text-xs text-[#5D473A] leading-tight line-clamp-2">
                                   {opt.description}
                                 </span>
                               </span>

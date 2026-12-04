@@ -99,90 +99,8 @@ export function SchoolBackdropSvg() {
       <rect x="0" y="540" width="1440" height="270" fill="url(#lawnGrad)" />
       <polygon points="0,610 1440,575 1440,810 0,810" fill="#FDE68A" opacity="0.45" />
 
-      {/* Koperasi Sekolah Stall (Center-Left) */}
-      <g transform="translate(360, 345)">
-        {/* Stall Base Structure */}
-        <rect x="20" y="75" width="320" height="215" rx="8" fill="#FFF7ED" stroke="#78350F" strokeWidth="3" />
-        {/* Interior Window & Shelves */}
-        <rect x="44" y="140" width="272" height="125" rx="6" fill="#475569" stroke="#334155" strokeWidth="3" />
-        {/* Stocked shelves inside */}
-        <rect x="54" y="165" width="252" height="6" fill="#CBD5E1" />
-        <rect x="54" y="205" width="252" height="6" fill="#CBD5E1" />
-        <g>
-          <rect x="65" y="148" width="24" height="17" rx="2" fill="#F97316" />
-          <rect x="96" y="146" width="22" height="19" rx="2" fill="#38BDF8" />
-          <rect x="126" y="150" width="26" height="15" rx="2" fill="#FACC15" />
-          <rect x="160" y="147" width="20" height="18" rx="2" fill="#EF4444" />
-          <rect x="190" y="148" width="28" height="17" rx="2" fill="#22C55E" />
-          <rect x="228" y="146" width="22" height="19" rx="2" fill="#A855F7" />
-          <rect x="258" y="149" width="32" height="16" rx="2" fill="#F59E0B" />
-        </g>
-        <g>
-          <rect x="68" y="187" width="30" height="18" rx="2" fill="#EC4899" />
-          <rect x="106" y="188" width="24" height="17" rx="2" fill="#14B8A6" />
-          <rect x="140" y="186" width="28" height="19" rx="2" fill="#FBBF24" />
-          <rect x="176" y="189" width="22" height="16" rx="2" fill="#3B82F6" />
-          <rect x="208" y="187" width="32" height="18" rx="2" fill="#FB923C" />
-        </g>
+      {/* The stall now lives in KoperasiStallSvg, drawn above the backdrop plate. */}
 
-        {/* Blue KOPERASI SEKOLAH Signboard */}
-        <rect x="34" y="22" width="280" height="58" rx="10" fill="#1E3A8A" stroke="#0F172A" strokeWidth="3" />
-        <rect x="40" y="28" width="268" height="46" rx="7" fill="none" stroke="#60A5FA" strokeWidth="1.5" opacity="0.6" />
-        {/* Cart Icon */}
-        <g transform="translate(52, 37)" stroke="#FFFFFF" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M2 2h4l3 14h15l3-10H8" />
-          <circle cx="11" cy="21" r="2" fill="#FFFFFF" />
-          <circle cx="22" cy="21" r="2" fill="#FFFFFF" />
-        </g>
-        <text
-          x="194"
-          y="48"
-          textAnchor="middle"
-          fill="#FFFFFF"
-          fontFamily="'Bricolage Grotesque', sans-serif"
-          fontWeight="800"
-          fontSize="19"
-          letterSpacing="0.5"
-        >
-          KOPERASI
-        </text>
-        <text
-          x="194"
-          y="67"
-          textAnchor="middle"
-          fill="#FDE047"
-          fontFamily="'Bricolage Grotesque', sans-serif"
-          fontWeight="700"
-          fontSize="15"
-          letterSpacing="0.6"
-        >
-          SEKOLAH
-        </text>
-
-        {/* Orange & White Striped Awning */}
-        <g>
-          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((idx) => {
-            const x = 10 + idx * 34;
-            const fill = idx % 2 === 0 ? '#EA580C' : '#FFF7ED';
-            return (
-              <g key={idx}>
-                <polygon
-                  points={`${x + 8},78 ${x + 42},78 ${x + 36},118 ${x},118`}
-                  fill={fill}
-                  stroke="#7C2D12"
-                  strokeWidth="2"
-                />
-                <path
-                  d={`M${x},118 A18,12 0 0,0 ${x + 36},118 Z`}
-                  fill={fill}
-                  stroke="#7C2D12"
-                  strokeWidth="2"
-                />
-              </g>
-            );
-          })}
-        </g>
-      </g>
 
       {/* Top Corner Lush Tree Foliage */}
       <g>
@@ -368,6 +286,34 @@ export function KoperasiJuaraLogo({ compact = false }: { compact?: boolean }) {
 /**
  * Cheerful pair of Indonesian SMP Koperasi students wearing the selected uniform & KOPSIS apron.
  */
+export function StudentFacePortrait({
+  uniform,
+  gender,
+  size = 46,
+}: {
+  uniform: UniformId;
+  gender: PlayerGender;
+  size?: number;
+}) {
+  // Framed from the same painted students used for the mascots, so the face on
+  // the card is the character the player is about to pick -- same art, same
+  // uniform. File names follow the uniform ids, as the mascots' do.
+  return (
+    <span
+      className="shrink-0 inline-block rounded-full bg-gradient-to-b from-[#FFFFFF] to-[#E2E8F0] ring-2 ring-white shadow-[0_2px_6px_rgba(28,20,17,0.22)] overflow-hidden"
+      style={{ width: size, height: size }}
+    >
+      <img
+        src={`/assets/title/face-${gender}-${uniform}.webp`}
+        alt=""
+        aria-hidden="true"
+        decoding="async"
+        className="w-full h-full object-cover"
+      />
+    </span>
+  );
+}
+
 export function StudentMascotsIllustration({
   selectedUniform,
   selectedGender,
@@ -375,189 +321,26 @@ export function StudentMascotsIllustration({
   selectedUniform: UniformId;
   selectedGender: PlayerGender;
 }) {
-  const u =
-    UNIFORM_OPTIONS.find((item) => item.id === selectedUniform) ??
-    UNIFORM_OPTIONS[0];
-
-  const maleShirt = u.shirtHex;
-  const femaleShirt = u.shirtHex;
-  const tieColor = u.accentHex;
-
+  // The asset file names match the uniform ids exactly, so adding a uniform
+  // means dropping in its two images -- no lookup table to keep in sync.
   return (
-    <svg
-      viewBox="0 0 360 320"
-      className="w-full h-auto max-w-[350px] drop-shadow-[0_12px_18px_rgba(28,20,17,0.28)] select-none"
-      aria-hidden="true"
-    >
-      {/* MALE STUDENT (Left) */}
-      <g
-        transform={selectedGender === 'male' ? 'translate(0, -6) scale(1.03)' : 'translate(0, 0)'}
-        style={{ transition: 'transform 200ms ease' }}
-      >
-        {/* Raised Fist Arm */}
-        <path
-          d="M52 195 C34 176 34 150 48 134 L72 146 C64 162 66 176 80 186 Z"
-          fill={maleShirt}
-          stroke="#2C1E18"
-          strokeWidth="3"
+    <div className="w-full max-w-[350px] flex items-end justify-center gap-2 select-none">
+      {(['male', 'female'] as const).map((who) => (
+        <img
+          key={who}
+          src={`/assets/title/student-${who}-${selectedUniform}.webp`}
+          alt=""
+          aria-hidden="true"
+          decoding="async"
+          className={`w-[31%] max-w-[122px] h-auto object-contain origin-bottom drop-shadow-[0_12px_18px_rgba(28,20,17,0.28)] transition-transform duration-200 ease-out ${
+            selectedGender === who ? '-translate-y-1.5 scale-[1.03]' : ''
+          }`}
         />
-        {/* Fist */}
-        <circle cx="58" cy="124" r="15" fill="#F3C19D" stroke="#2C1E18" strokeWidth="3" />
-        <path d="M48 122 H66 M50 128 H64" stroke="#B45309" strokeWidth="2" strokeLinecap="round" />
-
-        {/* Torso & Uniform Shirt */}
-        <path
-          d="M66 196 C66 180 86 172 114 172 C142 172 158 182 162 198 L166 290 H64 Z"
-          fill={maleShirt}
-          stroke="#2C1E18"
-          strokeWidth="3"
-        />
-        {/* Collar & Tie */}
-        <polygon points="96,174 114,192 130,174" fill="#FFFFFF" stroke="#2C1E18" strokeWidth="2.5" />
-        <polygon points="109,186 119,186 122,226 114,234 106,226" fill={tieColor} stroke="#1E293B" strokeWidth="2" />
-
-        {/* KOPSIS Apron */}
-        <path
-          d="M78 212 H150 L156 294 H72 Z"
-          fill="#1E40AF"
-          stroke="#0F172A"
-          strokeWidth="3"
-        />
-        {/* Apron Straps */}
-        <rect x="82" y="176" width="11" height="38" fill="#1E40AF" stroke="#0F172A" strokeWidth="2.5" />
-        <rect x="135" y="176" width="11" height="38" fill="#1E40AF" stroke="#0F172A" strokeWidth="2.5" />
-        {/* Cart Emblem on Apron */}
-        <g transform="translate(99, 232)" stroke="#FFFFFF" strokeWidth="2.4" fill="none" strokeLinecap="round">
-          <path d="M1 1h5l3 11h14l3-8H8" />
-          <circle cx="11" cy="17" r="1.8" fill="#FFFFFF" />
-          <circle cx="20" cy="17" r="1.8" fill="#FFFFFF" />
-        </g>
-        <text
-          x="114"
-          y="270"
-          textAnchor="middle"
-          fill="#FFFFFF"
-          fontFamily="'Bricolage Grotesque', sans-serif"
-          fontWeight="800"
-          fontSize="13"
-          letterSpacing="0.8"
-        >
-          KOPSIS
-        </text>
-
-        {/* Neck */}
-        <rect x="103" y="154" width="22" height="22" rx="6" fill="#F3C19D" stroke="#2C1E18" strokeWidth="2.5" />
-
-        {/* Head */}
-        <circle cx="114" cy="116" r="42" fill="#F7CAA8" stroke="#2C1E18" strokeWidth="3" />
-        {/* Ears */}
-        <circle cx="72" cy="118" r="8" fill="#F3C19D" stroke="#2C1E18" strokeWidth="2.5" />
-        <circle cx="156" cy="118" r="8" fill="#F3C19D" stroke="#2C1E18" strokeWidth="2.5" />
-        {/* Fluffy Brown Hair */}
-        <path
-          d="M68 112 C64 72 95 54 126 60 C156 64 166 90 158 114 C150 96 138 92 126 98 C118 82 100 84 92 98 C82 90 74 98 68 112 Z"
-          fill="#4A2C22"
-          stroke="#2C1E18"
-          strokeWidth="3"
-        />
-        {/* Happy Eyes */}
-        <ellipse cx="97" cy="116" rx="5.5" ry="7" fill="#1C1411" />
-        <circle cx="95" cy="113" r="2" fill="#FFFFFF" />
-        <ellipse cx="131" cy="116" rx="5.5" ry="7" fill="#1C1411" />
-        <circle cx="129" cy="113" r="2" fill="#FFFFFF" />
-        {/* Blush */}
-        <ellipse cx="86" cy="126" rx="6" ry="3.5" fill="#FB7185" opacity="0.45" />
-        <ellipse cx="142" cy="126" rx="6" ry="3.5" fill="#FB7185" opacity="0.45" />
-        {/* Big Smile */}
-        <path d="M102 132 Q114 146 126 132 Z" fill="#B91C1C" stroke="#2C1E18" strokeWidth="2" />
-        <path d="M106 139 Q114 135 122 139" fill="#FB7185" />
-      </g>
-
-      {/* FEMALE STUDENT (Right) */}
-      <g
-        transform={selectedGender === 'female' ? 'translate(0, -6) scale(1.03)' : 'translate(0, 0)'}
-        style={{ transition: 'transform 200ms ease' }}
-      >
-        {/* Torso & Uniform Shirt */}
-        <path
-          d="M196 208 C196 192 214 184 242 184 C270 184 288 194 292 210 L296 298 H192 Z"
-          fill={femaleShirt}
-          stroke="#2C1E18"
-          strokeWidth="3"
-        />
-        {/* KOPSIS Apron */}
-        <path
-          d="M206 218 H280 L286 298 H200 Z"
-          fill="#1E40AF"
-          stroke="#0F172A"
-          strokeWidth="3"
-        />
-        <rect x="210" y="188" width="10" height="32" fill="#1E40AF" stroke="#0F172A" strokeWidth="2.5" />
-        <rect x="264" y="188" width="10" height="32" fill="#1E40AF" stroke="#0F172A" strokeWidth="2.5" />
-        {/* Cart Emblem */}
-        <g transform="translate(228, 236)" stroke="#FFFFFF" strokeWidth="2.2" fill="none" strokeLinecap="round">
-          <path d="M1 1h4l3 10h13l2-7H7" />
-          <circle cx="10" cy="15" r="1.6" fill="#FFFFFF" />
-          <circle cx="18" cy="15" r="1.6" fill="#FFFFFF" />
-        </g>
-        <text
-          x="243"
-          y="272"
-          textAnchor="middle"
-          fill="#FFFFFF"
-          fontFamily="'Bricolage Grotesque', sans-serif"
-          fontWeight="800"
-          fontSize="12"
-          letterSpacing="0.8"
-        >
-          KOPSIS
-        </text>
-
-        {/* Hijab / Hair Frame */}
-        <path
-          d="M194 128 C194 86 220 70 245 70 C272 70 296 90 296 132 C296 168 282 198 245 198 C208 198 194 166 194 128 Z"
-          fill="#E2E8F0"
-          stroke="#334155"
-          strokeWidth="3"
-        />
-        {/* Inner Hijab Shadow */}
-        <path
-          d="M202 128 C202 98 220 84 245 84 C268 84 286 100 286 128 C286 154 270 172 245 172 C220 172 202 154 202 128 Z"
-          fill="#F8FAFC"
-        />
-        {/* Face */}
-        <circle cx="244" cy="130" r="34" fill="#F7CAA8" stroke="#2C1E18" strokeWidth="2.5" />
-        {/* Eyes */}
-        <ellipse cx="230" cy="130" rx="4.8" ry="6.5" fill="#1C1411" />
-        <circle cx="228.5" cy="127.5" r="1.8" fill="#FFFFFF" />
-        <ellipse cx="258" cy="130" rx="4.8" ry="6.5" fill="#1C1411" />
-        <circle cx="256.5" cy="127.5" r="1.8" fill="#FFFFFF" />
-        {/* Blush */}
-        <ellipse cx="220" cy="140" rx="5" ry="3" fill="#FB7185" opacity="0.45" />
-        <ellipse cx="268" cy="140" rx="5" ry="3" fill="#FB7185" opacity="0.45" />
-        {/* Smile */}
-        <path d="M235 144 Q244 155 253 144 Z" fill="#B91C1C" stroke="#2C1E18" strokeWidth="1.8" />
-
-        {/* Mini Clipboard & Pen held by student */}
-        <g transform="translate(272, 198) rotate(8)">
-          <rect x="0" y="6" width="46" height="62" rx="6" fill="#92400E" stroke="#451A03" strokeWidth="2.5" />
-          <rect x="6" y="13" width="34" height="48" rx="3" fill="#FFFBEB" />
-          <rect x="14" y="2" width="18" height="8" rx="2" fill="#94A3B8" stroke="#475569" strokeWidth="1.5" />
-          <line x1="12" y1="24" x2="34" y2="24" stroke="#CBD5E1" strokeWidth="2.5" />
-          <line x1="12" y1="33" x2="32" y2="33" stroke="#CBD5E1" strokeWidth="2.5" />
-          <line x1="12" y1="42" x2="28" y2="42" stroke="#CBD5E1" strokeWidth="2.5" />
-        </g>
-        {/* Hand holding pen */}
-        <circle cx="272" cy="222" r="10" fill="#F3C19D" stroke="#2C1E18" strokeWidth="2.5" />
-        <line x1="258" y1="208" x2="278" y2="228" stroke="#1D4ED8" strokeWidth="4" strokeLinecap="round" />
-      </g>
-    </svg>
+      ))}
+    </div>
   );
 }
 
-/**
- * Illustrated school uniform mini icons matching the reference clipboard cards.
- */
 export function UniformIcon({ uniformId }: { uniformId: UniformId }) {
   switch (uniformId) {
     case 'smp-biru':
@@ -607,4 +390,107 @@ export function UniformIcon({ uniformId }: { uniformId: UniformId }) {
         </svg>
       );
   }
+}
+
+/**
+ * The KOPERASI SEKOLAH stall, lifted out of {@link SchoolBackdropSvg}.
+ *
+ * The painted backdrop plate is a raster image layered over that SVG, which
+ * would bury the stall. Drawing it separately lets it sit on top of the plate
+ * while keeping the backdrop's 1440x810 viewBox, so it lands in the same spot.
+ */
+export function KoperasiStallSvg() {
+  return (
+    <svg
+      viewBox="0 0 1440 810"
+      preserveAspectRatio="xMidYMid slice"
+      className="pointer-events-none absolute inset-0 w-full h-full"
+      aria-hidden="true"
+    >
+      {/* Koperasi Sekolah Stall (Center-Left) */}
+      <g transform="translate(360, 345)">
+        {/* Stall Base Structure */}
+        <rect x="20" y="75" width="320" height="215" rx="8" fill="#FFF7ED" stroke="#78350F" strokeWidth="3" />
+        {/* Interior Window & Shelves */}
+        <rect x="44" y="140" width="272" height="125" rx="6" fill="#475569" stroke="#334155" strokeWidth="3" />
+        {/* Stocked shelves inside */}
+        <rect x="54" y="165" width="252" height="6" fill="#CBD5E1" />
+        <rect x="54" y="205" width="252" height="6" fill="#CBD5E1" />
+        <g>
+          <rect x="65" y="148" width="24" height="17" rx="2" fill="#F97316" />
+          <rect x="96" y="146" width="22" height="19" rx="2" fill="#38BDF8" />
+          <rect x="126" y="150" width="26" height="15" rx="2" fill="#FACC15" />
+          <rect x="160" y="147" width="20" height="18" rx="2" fill="#EF4444" />
+          <rect x="190" y="148" width="28" height="17" rx="2" fill="#22C55E" />
+          <rect x="228" y="146" width="22" height="19" rx="2" fill="#A855F7" />
+          <rect x="258" y="149" width="32" height="16" rx="2" fill="#F59E0B" />
+        </g>
+        <g>
+          <rect x="68" y="187" width="30" height="18" rx="2" fill="#EC4899" />
+          <rect x="106" y="188" width="24" height="17" rx="2" fill="#14B8A6" />
+          <rect x="140" y="186" width="28" height="19" rx="2" fill="#FBBF24" />
+          <rect x="176" y="189" width="22" height="16" rx="2" fill="#3B82F6" />
+          <rect x="208" y="187" width="32" height="18" rx="2" fill="#FB923C" />
+        </g>
+
+        {/* Blue KOPERASI SEKOLAH Signboard */}
+        <rect x="34" y="22" width="280" height="58" rx="10" fill="#1E3A8A" stroke="#0F172A" strokeWidth="3" />
+        <rect x="40" y="28" width="268" height="46" rx="7" fill="none" stroke="#60A5FA" strokeWidth="1.5" opacity="0.6" />
+        {/* Cart Icon */}
+        <g transform="translate(52, 37)" stroke="#FFFFFF" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 2h4l3 14h15l3-10H8" />
+          <circle cx="11" cy="21" r="2" fill="#FFFFFF" />
+          <circle cx="22" cy="21" r="2" fill="#FFFFFF" />
+        </g>
+        <text
+          x="194"
+          y="48"
+          textAnchor="middle"
+          fill="#FFFFFF"
+          fontFamily="'Bricolage Grotesque', sans-serif"
+          fontWeight="800"
+          fontSize="19"
+          letterSpacing="0.5"
+        >
+          KOPERASI
+        </text>
+        <text
+          x="194"
+          y="67"
+          textAnchor="middle"
+          fill="#FDE047"
+          fontFamily="'Bricolage Grotesque', sans-serif"
+          fontWeight="700"
+          fontSize="15"
+          letterSpacing="0.6"
+        >
+          SEKOLAH
+        </text>
+
+        {/* Orange & White Striped Awning */}
+        <g>
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((idx) => {
+            const x = 10 + idx * 34;
+            const fill = idx % 2 === 0 ? '#EA580C' : '#FFF7ED';
+            return (
+              <g key={idx}>
+                <polygon
+                  points={`${x + 8},78 ${x + 42},78 ${x + 36},118 ${x},118`}
+                  fill={fill}
+                  stroke="#7C2D12"
+                  strokeWidth="2"
+                />
+                <path
+                  d={`M${x},118 A18,12 0 0,0 ${x + 36},118 Z`}
+                  fill={fill}
+                  stroke="#7C2D12"
+                  strokeWidth="2"
+                />
+              </g>
+            );
+          })}
+        </g>
+      </g>
+    </svg>
+  );
 }
