@@ -375,6 +375,48 @@ describe('additional invariants', () => {
     }
   });
 
+  // `email` and `photoUrl` on a profile are written by the client, so the rules
+  // pin what they are allowed to be: the email must be the one in the verified
+  // token, and the photo must be https (or absent). See FINDINGS.md.
+  it('rejects a profile email that is not the verified token email', async () => {
+    const db = verified(env, ALICE).firestore();
+    await assertFails(
+      setDoc(
+        doc(db, 'users', ALICE),
+        validUserProfile(ALICE, { email: 'attacker@evil.example' })
+      )
+    );
+  });
+
+  it('rejects a photoUrl that is not https', async () => {
+    const db = verified(env, ALICE).firestore();
+    for (const photoUrl of [
+      'javascript:alert(1)',
+      'data:text/html;base64,PHNjcmlwdD4=',
+      'http://example.com/avatar.png',
+      '//example.com/avatar.png',
+    ]) {
+      try {
+        await assertFails(
+          setDoc(doc(db, 'users', ALICE), validUserProfile(ALICE, { photoUrl }))
+        );
+      } catch (err) {
+        throw new Error(
+          `the rules accepted photoUrl ${photoUrl}: ${String(err)}`
+        );
+      }
+    }
+  });
+
+  // The client writes '' when the Google account has no picture, so this has to
+  // keep working or sign-in breaks for those users.
+  it('accepts an empty photoUrl, which is the no-photo case', async () => {
+    const db = verified(env, ALICE).firestore();
+    await assertSucceeds(
+      setDoc(doc(db, 'users', ALICE), validUserProfile(ALICE, { photoUrl: '' }))
+    );
+  });
+
   it('rejects an empty displayName on a user profile', async () => {
     const db = verified(env, ALICE).firestore();
     await assertFails(

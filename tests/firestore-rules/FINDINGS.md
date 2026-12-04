@@ -3,10 +3,10 @@
 Environment: Firestore emulator (firebase-tools 15.38.1, Temurin 21),
 `@firebase/rules-unit-testing` 6.
 
-The suite is green: **26/26**, plus `bun run lint` and `bun run typecheck`.
-Two real defects were found on the way there — one in `firestore.rules`,
-one in the tests themselves. Both are fixed; the evidence is kept here
-because the reasoning is not obvious from the diff.
+The suite is green: **31/31**, plus `bun run lint`, `bun run typecheck`
+and `bun run build`. Three defects were found on the way there — two in
+`firestore.rules`, one in the tests themselves. All are fixed; the
+evidence is kept here because the reasoning is not obvious from the diff.
 
 ## Finding 1 (fixed) — the game could not save at all
 
@@ -87,28 +87,36 @@ frozen permanently. Both edges are pinned by tests in
 `rules.test.ts` ("normalise a legacy save", "partial update to a legacy
 save").
 
-## Still open, for the owner to decide
+## Finding 3 (fixed) — two self-reported profile fields
 
-Neither is privilege escalation — both concern fields a user writes into
-their *own* document, so they matter only if the app trusts them
-downstream. Both verified against the emulator.
+Neither was privilege escalation: both concern fields a user writes into
+their *own* document, so they mattered only if the app trusted them
+downstream. Both were verified against the emulator before and after.
 
-1. **`users/{uid}.email` is not pinned to the verified token email.**
-   `isValidUserProfile()` checks only `is string` and a 3–120 length. A
-   verified user can store `attacker@evil.example` in their own profile.
-   Anything that reads this field as an identity — support lookups, admin
-   screens, matching — is reading self-reported data. Pinning it with
-   `data.email == request.auth.token.email` would close it, at the cost of
-   breaking profiles whose email later changes at the provider.
+1. **`users/{uid}.email` was not pinned to the verified token email.**
+   `isValidUserProfile()` checked only `is string` and a 3–120 length, so a
+   verified user could store `attacker@evil.example` in their own profile,
+   and anything reading the field as an identity was reading self-reported
+   data. Now `data.email == request.auth.token.email`.
 
-2. **`users/{uid}.photoUrl` has no scheme restriction.** It accepts
-   `javascript:alert(1)`. Harmless in an `<img src>`, which will not
-   execute it, but not if it ever reaches an `<a href>` or is interpolated
-   into markup. A `matches('^https://.*')` check would close it.
+   The length cap moved 120 → 254 (the practical maximum for an address,
+   RFC 5321) and `src/firebase.ts` was changed to match. That part is not
+   cosmetic: the client truncated with `slice(0, 120)`, so pinning equality
+   while leaving the cap at 120 would have made a longer address produce a
+   truncated value that can never equal the token — a `PERMISSION_DENIED`
+   on sign-in that the user could do nothing about.
 
-Left unfixed deliberately: both are judgement calls about the product, not
-defects with an obviously correct answer, and this branch's remit was the
-harness.
+2. **`users/{uid}.photoUrl` had no scheme restriction** and accepted
+   `javascript:alert(1)`. Now it must be `https://...` — or the empty
+   string, which is the case the client actually writes
+   (`(user.photoURL || '').slice(0, 500)`) when the Google account has no
+   picture. Omitting that branch would break sign-in for every user without
+   a profile photo, which is why mutation S11 exists.
+
+   Today both call sites read `authUser.photoURL` from the live auth object
+   rather than this field, and render it into `<img src>`, where a
+   `javascript:` URL would not execute. The restriction is for whoever next
+   reads the stored value, into an `href` or into markup.
 
 ## Mutation testing
 
@@ -136,12 +144,17 @@ After both fixes:
 | S6 | `cash <= 1000000000` removed | detected | **detected** |
 | S7 | `satisfaction >= 0` removed | detected | **detected** |
 | S8 | `profile.name.size() >= 1` removed | detected | **detected** |
+| S9 | `email == request.auth.token.email` removed | detected | **detected** |
+| S10 | `photoUrl` scheme check removed | detected | **detected** |
+| S11 | `photoUrl` check forgets the empty-string branch | detected | **detected** |
 | C1 | two independent `is bool` checks reordered (no semantic change) | **not** detected | **not detected** |
 
 S1 is the one that flipped: undetectable before Finding 1 was fixed,
 detected after. S3 is the one that matters for the `affectedKeys()`
-removal. C1 is a control — a mutation that changes nothing must leave the
-suite green, or "detected" would mean nothing.
+removal. S11 matters because the obvious way to write the `photoUrl` rule
+forgets that the client writes `''` for a user with no picture, which would
+break sign-in for them. C1 is a control — a mutation that changes nothing
+must leave the suite green, or "detected" would mean nothing.
 
 ## Reproducing
 
