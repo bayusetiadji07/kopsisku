@@ -1,79 +1,100 @@
-# Findings from the first run of the Firestore rules harness
+# What the first run of this harness found, and what was done about it
 
 Environment: Firestore emulator (firebase-tools 15.38.1, Temurin 21),
-`@firebase/rules-unit-testing` 6, rules as of commit `54d2906`.
+`@firebase/rules-unit-testing` 6.
 
-## Finding 1 (blocking) — no game save can ever be written
+The suite is green: **26/26**, plus `bun run lint` and `bun run typecheck`.
+Two real defects were found on the way there — one in `firestore.rules`,
+one in the tests themselves. Both are fixed; the evidence is kept here
+because the reasoning is not obvious from the diff.
 
-Every `create` and `update` on `/saves/{userId}` is rejected, including
-perfectly valid payloads produced by the game itself:
+## Finding 1 (fixed) — the game could not save at all
+
+Every `create` and `update` on `/saves/{userId}` was refused, valid
+payloads included:
 
 ```
 7 PERMISSION_DENIED:
 Unable to evaluate the expression as the maximum of 1000 expressions
-to evaluate has been reached. for 'create' @ L148,
-... for 'update' @ L154
+to evaluate has been reached. for 'create' @ L148
 ```
 
-Firestore caps rule evaluation at 1000 expressions per request.
-`isValidGameSave()` exceeds it on its own:
+Firestore caps rule evaluation at 1000 expressions per request, and
+`isValidGameSave()` exceeded it on its own. It failed closed, so it was
+never a security hole — but the save feature was dead for every player.
 
-- two 23-element key lists (`hasAll` **and** `hasOnly`) on the same keys,
-- `isValidCategoryStats()`, which calls `isValidCatStat()` five times
-  (~10 expressions each),
-- `isValidShelfStock()` and `isValidPlayerProfile()`,
-- ~40 further per-field type and range checks.
+What cost the budget:
 
-`update` is worse than `create`: it evaluates all of the above and then a
-21-element `diff(existing()).affectedKeys().hasOnly([...])`.
+- each of the five validators spelled its key list out **twice**, once for
+  `hasAll` and once for `hasOnly` — including a 23-element list in
+  `isValidGameSave()`;
+- `isValidCategoryStats()` calls `isValidCatStat()` five times, so every
+  expression saved inside it was saved five times over;
+- `update` paid for all of the above and then a 21-element
+  `diff(existing()).affectedKeys().hasOnly([...])`.
 
-This is fail-closed, so it is not a security hole — but the save feature is
-non-functional in production, for every player.
+The fix, in two parts:
 
-### Verified partial fix (not applied)
+1. `keys().hasAll(L) && keys().hasOnly(L)` became
+   `keys().size() == N && keys().hasOnly(L)` in all five validators. With
+   exactly `N` keys, all drawn from an `N`-element set, the key set *is*
+   `L`, so this is the same constraint at half the cost.
+2. The `affectedKeys()` allowlist on `/saves` `update` was dropped as
+   redundant: `isValidGameSave()` already pins the key set to those 23
+   keys, and the two equality checks beside it pin the only two that must
+   not change. The allowlist of "the other 21" stated the same thing a
+   third time. Mutation S3 below confirms the remaining checks carry the
+   weight.
 
-Replacing the duplicated key lists in `isValidGameSave()`
+`/users` was deliberately left alone — it is well inside the budget, and a
+rule that works does not need editing.
 
-```
-data.keys().hasAll([...23 keys...]) && data.keys().hasOnly([...23 keys...])
-```
+## Finding 2 (fixed) — a test that passed for the wrong reason
 
-with
+With Finding 1 outstanding, *every* `/saves` write was denied, so an
+`assertFails` on one passed no matter what the rule said. That made the
+whole `/saves` half of the suite vacuous, which is how the second defect
+stayed hidden: mutation S6 deleted `cash <= 1000000000` and the suite
+stayed green, because the only cash case was `cash: -5000` — rejected by
+the untouched `cash >= 0`.
 
-```
-data.keys().size() == 23 && data.keys().hasOnly([...23 keys...])
-```
+Five ranges turned out to be tested at one end only (`cash`,
+`satisfaction`, `chapter`, `stock`, `profile.name`). `rejects the untested
+end of every range` now covers the other end of each, and the missing
+empty-`displayName` case was added for `/users`.
 
-brings `create` under the budget — the suite went from 3 failures to 1.
-`update` still exceeds it and needs a further reduction (for example
-hoisting the repeated `isValidCatStat` work, or dropping the redundant
-`affectedKeys().hasOnly(...)` whose keys are already pinned by the
-validator plus the explicit `ownerId`/`createdAt` immutability checks).
+## Mutation testing
 
-The rules were reverted after each experiment; this repository still
-contains the original, broken rules. Fixing them is a deliberate decision
-for the repository owner, not something this harness should slip in.
+Each mutation was applied to `firestore.rules`, the relevant case run, and
+the file reverted. "Detected" means the suite went red.
 
-## Finding 2 — the `/saves` adversarial tests are currently vacuous
+Before Finding 1 was fixed:
 
-Because *all* `/saves` writes are denied by Finding 1, an `assertFails`
-on a `/saves` write passes no matter what the rule says. Mutation testing
-proves it:
+| Mutation | Expected | Result |
+|---|---|---|
+| `/users` `get` loses `isOwner(userId)` | detected | **detected** |
+| `/users` `delete: if false` → `if isOwner(userId)` | detected | **detected** |
+| `isValidGameSave` loses `ownerId == request.auth.uid` | detected | **NOT detected** |
+| the same, plus the Finding 1 fix | detected | **detected** |
+
+After both fixes:
 
 | # | Mutation | Expected | Result |
-|---|----------|----------|--------|
-| M1 | `/users` `allow get` loses `isOwner(userId)` | detected | **detected** (red) |
-| M2 | `/users` `allow delete: if false` → `if isOwner(userId)` | detected | **detected** (red) |
-| M3 | `isValidGameSave` loses `data.ownerId == request.auth.uid` | detected | **NOT detected** (stayed green) |
-| M4 | M3 **plus** the Finding 1 key-list fix | detected | **detected** (red) |
+|---|---|---|---|
+| S1 | `isValidGameSave` loses `ownerId == request.auth.uid` | detected | **detected** |
+| S2 | `uniform` enum widened to `is string` | detected | **detected** |
+| S3 | `createdAt` immutability dropped from `update` | detected | **detected** |
+| S4 | key set unpinned (`size() == 23` → `>= 23`, `hasOnly` → `hasAll`) | detected | **detected** |
+| S5 | `email_verified == true` requirement dropped | detected | **detected** |
+| S6 | `cash <= 1000000000` removed | detected | **detected** |
+| S7 | `satisfaction >= 0` removed | detected | **detected** |
+| S8 | `profile.name.size() >= 1` removed | detected | **detected** |
+| C1 | two independent `is bool` checks reordered (no semantic change) | **not** detected | **not detected** |
 
-M1 and M2 show the harness genuinely bites where the rules can be
-evaluated. M3 shows it cannot speak about `/saves` today. M4 shows the
-tests themselves are sound — they start working the moment the rules fit
-the evaluation budget.
-
-So the `/saves` section of this suite should be treated as *pending*, not
-as passing, until Finding 1 is fixed.
+S1 is the one that flipped: undetectable before Finding 1 was fixed,
+detected after. S3 is the one that matters for the `affectedKeys()`
+removal. C1 is a control — a mutation that changes nothing must leave the
+suite green, or "detected" would mean nothing.
 
 ## Reproducing
 
@@ -82,9 +103,9 @@ bun install
 bun run test        # whole suite
 ```
 
-To run a single case, go through the emulator wrapper directly -- the `test`
-script passes a fixed command string to `emulators:exec`, so appending
-`-- -t ...` to `bun run test` reaches firebase, not vitest:
+To run a single case, go through the emulator wrapper directly — the
+`test` script hands a fixed command string to `emulators:exec`, so
+appending `-- -t ...` to `bun run test` reaches firebase, not vitest:
 
 ```
 npx firebase emulators:exec --only firestore --project demo-koperasi-juara "npx vitest run -t \"spoofed ownerId\""

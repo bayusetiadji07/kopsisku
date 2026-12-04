@@ -8,22 +8,13 @@
  * Part 2 executes the twelve adversarial payloads listed in
  * `security_spec.md` §2, each of which must be rejected.
  *
- * ---------------------------------------------------------------------------
- * KNOWN BUG, found by this harness on its first run -- see FINDINGS.md.
- *
- * Every write to `/saves/{userId}` is rejected by the rules engine with
- * "maximum of 1000 expressions to evaluate has been reached", because
- * `isValidGameSave()` is too large to evaluate. The game therefore cannot
- * save at all. The three happy-path save tests below are marked `it.fails`
- * to record that: they assert the CURRENT broken behaviour, not the desired
- * one. Fix the rules and they will go red, which is the signal to delete the
- * `.fails` markers.
- *
- * Consequence: the §2 adversarial assertions that target `/saves` currently
- * pass vacuously -- the writes are refused by the expression limit, not by
- * the specific protection each test names. Mutation testing confirms this
- * (FINDINGS.md). The `/users` assertions are unaffected and do bite.
- * ---------------------------------------------------------------------------
+ * The happy paths are not decoration. Firestore caps rule evaluation at 1000
+ * expressions per request, and the first run of this suite found that
+ * `isValidGameSave()` blew that budget: every write to `/saves` was refused,
+ * valid ones included, so the game could not save at all. While that was
+ * true the adversarial `/saves` cases all passed for the wrong reason -- the
+ * expression limit, not the protection each one names. Keep the happy paths
+ * green, or the rest of this file stops meaning anything.
  */
 import { afterAll, afterEach, beforeAll, describe, it } from 'vitest';
 import {
@@ -90,8 +81,7 @@ describe('happy paths the game depends on', () => {
     );
   });
 
-  // KNOWN BUG (see file header): blocked by the 1000-expression limit on /saves.
-  it.fails('lets a verified owner create their own save', async () => {
+  it('lets a verified owner create their own save', async () => {
     const db = verified(env, ALICE).firestore();
     await assertSucceeds(
       setDoc(doc(db, 'saves', ALICE), validGameSave(ALICE))
@@ -116,8 +106,7 @@ describe('happy paths the game depends on', () => {
     );
   });
 
-  // KNOWN BUG (see file header): blocked by the 1000-expression limit on /saves.
-  it.fails('lets a verified owner update their own save with real progress', async () => {
+  it('lets a verified owner update their own save with real progress', async () => {
     await seedBothUsers();
     const db = verified(env, ALICE).firestore();
     await assertSucceeds(
@@ -143,8 +132,7 @@ describe('happy paths the game depends on', () => {
     await assertSucceeds(deleteDoc(doc(db, 'saves', ALICE)));
   });
 
-  // KNOWN BUG (see file header): blocked by the 1000-expression limit on /saves.
-  it.fails('accepts every valid uniform, grade level and map', async () => {
+  it('accepts every valid uniform, grade level and map', async () => {
     const db = verified(env, ALICE).firestore();
     for (const uniform of ['smp-biru', 'pramuka', 'batik-hijau', 'osis-merah']) {
       for (const gradeLevel of [7, 8, 9]) {
@@ -338,6 +326,58 @@ describe('additional invariants', () => {
           },
         })
       )
+    );
+  });
+
+  // Every range in the rules has two ends, but the cases above happen to test
+  // only one end per field. Mutation testing caught that: deleting
+  // `cash <= 1000000000` left the suite green, because the only cash case is a
+  // negative value, which the untouched `cash >= 0` still rejects. This closes
+  // the other end of each range.
+  it('rejects the untested end of every range', async () => {
+    const db = verified(env, ALICE).firestore();
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ['cash above the cap', { cash: 2_000_000_000 }],
+      ['satisfaction below zero', { satisfaction: -0.5 }],
+      ['chapter below one', { chapter: 0 }],
+      ['stepIndex above the cap', { stepIndex: 51 }],
+      ['day below one', { day: 0 }],
+      ['timeMinutes beyond a day', { timeMinutes: 1441 }],
+      ['playerX off the map', { playerX: 2001 }],
+      ['playerY below zero', { playerY: -1 }],
+      ['numeracyPoints above the cap', { numeracyPoints: 10_000_001 }],
+      ['challengesSolved above the cap', { challengesSolved: 100_001 }],
+      ['bgmVolume above one', { bgmVolume: 1.5 }],
+      ['negative stock', { stock: { alatTulis: -1, snack: 0, atribut: 0 } }],
+      [
+        'empty player name',
+        {
+          profile: {
+            name: '',
+            uniform: 'smp-biru',
+            gradeLevel: 7,
+            gender: 'female',
+          },
+        },
+      ],
+    ];
+    for (const [label, patch] of cases) {
+      try {
+        await assertFails(
+          setDoc(doc(db, 'saves', ALICE), validGameSave(ALICE, patch))
+        );
+      } catch (err) {
+        throw new Error(
+          `the rules accepted ${label}, which they should reject: ${String(err)}`
+        );
+      }
+    }
+  });
+
+  it('rejects an empty displayName on a user profile', async () => {
+    const db = verified(env, ALICE).firestore();
+    await assertFails(
+      setDoc(doc(db, 'users', ALICE), validUserProfile(ALICE, { displayName: '' }))
     );
   });
 
