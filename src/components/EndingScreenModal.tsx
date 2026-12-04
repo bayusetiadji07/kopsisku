@@ -1,5 +1,10 @@
 import { Award, Download, RotateCcw, Star } from 'lucide-react';
-import { EndingTier, GameSaveState, ResolvedDevice } from '../types/game';
+import { GameSaveState, ResolvedDevice } from '../types/game';
+import {
+  getEndingTier,
+  getNumeracyGrade,
+  numeracyAverage,
+} from '../utils/endingTier';
 import { downloadRekapCSV, formatRupiah } from '../utils/storage';
 import { CharacterPortrait } from './CharacterPortrait';
 
@@ -9,12 +14,6 @@ interface EndingScreenModalProps {
   displayDevice?: ResolvedDevice;
   onFreeRoam: () => void;
   onRestart: () => void;
-}
-
-export function getEndingTier(cash: number): EndingTier {
-  if (cash >= 320000) return 'baik';
-  if (cash >= 220000) return 'cukup';
-  return 'pas_pasan';
 }
 
 export function EndingScreenModal({
@@ -28,15 +27,31 @@ export function EndingScreenModal({
 
   const isIfp = displayDevice === 'ifp';
 
-  const tier = getEndingTier(save.cash);
+  const average = numeracyAverage(save);
+  const grade = getNumeracyGrade(average);
+  const tier = getEndingTier(save);
+  const averageText = `${Math.round(average)} poin per soal`;
+
+  // Which of the two axes held the player back, so the screen can say so
+  // instead of leaving them to guess.
+  const cashShort = save.cash < 320000;
+  const numeracyShort = grade !== 'kuat';
+  const limiterNote =
+    !cashShort && !numeracyShort
+      ? null
+      : numeracyShort && !cashShort
+      ? `Kas koperasi sudah sangat sehat. Yang menahanmu adalah ketelitian berhitung: rata-rata ${averageText}. Kerjakan soal dengan lebih sedikit petunjuk untuk menaikkannya.`
+      : cashShort && !numeracyShort
+      ? `Hitunganmu tajam (rata-rata ${averageText}). Yang kurang justru kas koperasi: belanja stok lebih hemat dan jangan sampai salah memberi kembalian.`
+      : `Kas koperasi dan ketelitian berhitung sama-sama masih perlu dinaikkan (rata-rata ${averageText}).`;
 
   const config = (() => {
     if (tier === 'baik') {
       return {
         headerBg: 'bg-[#0F766E] text-white',
-        kicker: 'Ending Terbaik · Kesehatan Kas Gemilang',
+        kicker: 'Ending Terbaik · Kas Sehat & Hitungan Tepat',
         title: 'Koperasi Juara Percontohan!',
-        summary: `Luar biasa, ${save.profile.name}! Dengan kas akhir ${formatRupiah(save.cash)}, koperasi sekolah tidak hanya selamat, tetapi menjadi koperasi percontohan di tingkat kota. Bu Rahma, Sari, dan Dimas bangga atas ketelitianmu!`,
+        summary: `Luar biasa, ${save.profile.name}! Kas akhir ${formatRupiah(save.cash)} dan hitunganmu rata-rata ${averageText} -- koperasi sekolah tidak hanya selamat, tetapi menjadi koperasi percontohan di tingkat kota. Bu Rahma, Sari, dan Dimas bangga atas ketelitianmu!`,
         rahmaExpr: 'happy' as const,
         sariExpr: 'happy' as const,
         dimasExpr: 'happy' as const,
@@ -46,9 +61,9 @@ export function EndingScreenModal({
     if (tier === 'cukup') {
       return {
         headerBg: 'bg-[#B45309] text-white',
-        kicker: 'Ending Cukup · Kesehatan Kas Stabil',
+        kicker: 'Ending Cukup · Koperasi Selamat',
         title: 'Koperasi Kembali Sehat & Stabil',
-        summary: `Kerja bagus, ${save.profile.name}! Kas akhir sebesar ${formatRupiah(save.cash)} cukup untuk menjaga stok dan operasional koperasi tetap aman. Kepala Sekolah resmi membatalkan rencana penutupan koperasi!`,
+        summary: `Kerja bagus, ${save.profile.name}! Kas akhir ${formatRupiah(save.cash)} cukup untuk menjaga stok dan operasional koperasi tetap aman. Kepala Sekolah resmi membatalkan rencana penutupan koperasi!`,
         rahmaExpr: 'happy' as const,
         sariExpr: 'happy' as const,
         dimasExpr: 'normal' as const,
@@ -57,9 +72,9 @@ export function EndingScreenModal({
     }
     return {
       headerBg: 'bg-[#57534E] text-white',
-      kicker: 'Ending Pas-Pasan · Kas Tipis',
+      kicker: 'Ending Pas-Pasan · Koperasi Nyaris Tutup',
       title: 'Koperasi Diselamatkan Pas-Pasan!',
-      summary: `Hampir saja, ${save.profile.name}! Dengan kas akhir ${formatRupiah(save.cash)}, koperasi berhasil lolos dari penutupan di detik terakhir. Ke depannya pengurus harus lebih hemat belanja stok dan lebih teliti menghitung kembalian!`,
+      summary: `Hampir saja, ${save.profile.name}! Dengan kas akhir ${formatRupiah(save.cash)}, koperasi berhasil lolos dari penutupan di detik terakhir.`,
       rahmaExpr: 'normal' as const,
       sariExpr: 'annoyed' as const,
       dimasExpr: 'normal' as const,
@@ -115,6 +130,12 @@ export function EndingScreenModal({
             {config.summary}
           </p>
 
+          {limiterNote && (
+            <p className="text-sm leading-relaxed text-[#5D473A] bg-[#FFF7E6] border border-[#E5D3B3] rounded-xl px-3.5 py-2.5">
+              {limiterNote}
+            </p>
+          )}
+
           {/* Final Stats */}
           <div className="grid grid-cols-3 gap-3">
             <div className="p-3 rounded-xl bg-white border border-[#E5D3B3]">
@@ -134,6 +155,9 @@ export function EndingScreenModal({
               <span className="block text-xs text-[#6D5647]">Skor Numerasi</span>
               <span className="block font-mono-num text-sm sm:text-base font-bold text-[#1E3A8A] mt-1">
                 {save.numeracyPoints}
+              </span>
+              <span className="block text-[11px] text-[#6D5647] mt-0.5">
+                rata-rata {Math.round(average)}/soal
               </span>
             </div>
           </div>
