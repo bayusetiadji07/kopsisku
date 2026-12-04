@@ -424,14 +424,77 @@ describe('additional invariants', () => {
     );
   });
 
+  // The cap is 200, not 100: the `rak` upgrade buys bigger shelves, and
+  // src/utils/upgrades.ts clamps writes to the same number.
+  it('accepts stock up to the largest shelf the rak upgrade can buy', async () => {
+    const db = verified(env, ALICE).firestore();
+    await assertSucceeds(
+      setDoc(
+        doc(db, 'saves', ALICE),
+        validGameSave(ALICE, { stock: { alatTulis: 200, snack: 0, atribut: 0 } })
+      )
+    );
+  });
+
   it('rejects stock above the per-shelf cap', async () => {
     const db = verified(env, ALICE).firestore();
     await assertFails(
       setDoc(
         doc(db, 'saves', ALICE),
-        validGameSave(ALICE, { stock: { alatTulis: 101, snack: 0, atribut: 0 } })
+        validGameSave(ALICE, { stock: { alatTulis: 201, snack: 0, atribut: 0 } })
       )
     );
+  });
+
+  it('rejects an upgrade level outside 0..3', async () => {
+    const db = verified(env, ALICE).firestore();
+    await assertFails(
+      setDoc(
+        doc(db, 'saves', ALICE),
+        validGameSave(ALICE, {
+          upgrades: { rak: 4, kulkas: 0, etalase: 0, gudang: 0 },
+        })
+      )
+    );
+    await assertFails(
+      setDoc(
+        doc(db, 'saves', ALICE),
+        validGameSave(ALICE, {
+          upgrades: { rak: -1, kulkas: 0, etalase: 0, gudang: 0 },
+        })
+      )
+    );
+  });
+
+  it('rejects a fractional upgrade level', async () => {
+    const db = verified(env, ALICE).firestore();
+    await assertFails(
+      setDoc(
+        doc(db, 'saves', ALICE),
+        validGameSave(ALICE, {
+          upgrades: { rak: 1.5, kulkas: 0, etalase: 0, gudang: 0 },
+        })
+      )
+    );
+  });
+
+  it('rejects an upgrades map with a stray key', async () => {
+    const db = verified(env, ALICE).firestore();
+    await assertFails(
+      setDoc(
+        doc(db, 'saves', ALICE),
+        validGameSave(ALICE, {
+          upgrades: { rak: 0, kulkas: 0, etalase: 0, gudang: 0, curang: 3 },
+        })
+      )
+    );
+  });
+
+  it('rejects a save with no upgrades map at all', async () => {
+    const db = verified(env, ALICE).firestore();
+    const payload = validGameSave(ALICE) as Record<string, unknown>;
+    delete payload.upgrades;
+    await assertFails(setDoc(doc(db, 'saves', ALICE), payload));
   });
 
   // Dropping the `affectedKeys().hasOnly([...])` allowlist from /saves update

@@ -5,6 +5,7 @@ import {
   Menu,
   Minimize2,
   Package,
+  Store,
   Star,
   Timer,
   Volume2,
@@ -21,8 +22,8 @@ import {
 import { formatRupiah } from '../utils/storage';
 import {
   SHELF_LABELS,
-  averageStock,
   lowShelves,
+  stockPercent,
 } from '../utils/shopStock';
 
 interface GameHUDProps {
@@ -33,6 +34,7 @@ interface GameHUDProps {
   satisfaction: number;
   numeracyPoints: number;
   stock: ShelfStock;
+  shelfCapacity: number;
   chapter: ChapterNumber;
   currentMap: MapId;
   activeStep: QuestStep | null;
@@ -44,6 +46,7 @@ interface GameHUDProps {
   isCompactHeight: boolean;
   isFullscreen: boolean;
   onOpenQuestLog: () => void;
+  onOpenUpgradeShop: () => void;
   onOpenMenu: () => void;
   onToggleSound: () => void;
   onToggleTouchControls: () => void;
@@ -72,6 +75,7 @@ export function GameHUD({
   satisfaction,
   numeracyPoints,
   stock,
+  shelfCapacity,
   chapter,
   currentMap,
   activeStep,
@@ -83,6 +87,7 @@ export function GameHUD({
   isCompactHeight,
   isFullscreen,
   onOpenQuestLog,
+  onOpenUpgradeShop,
   onOpenMenu,
   onToggleSound,
   onToggleTouchControls,
@@ -96,7 +101,7 @@ export function GameHUD({
 
   // The shelves can now run down, so the player has to be able to see them
   // coming: a resource that only bites after it is gone is a trap.
-  const warnShelves = lowShelves(stock);
+  const warnShelves = lowShelves(stock, shelfCapacity);
   const stockLow = warnShelves.length > 0;
   const stockEmpty = warnShelves.some((key) => stock[key] <= 0);
   const stockWarnLabel = warnShelves
@@ -169,7 +174,7 @@ export function GameHUD({
             <Package
               className={`${isIfp ? 'w-4 h-4' : 'w-3.5 h-3.5'} shrink-0`}
             />
-            <span>Stok {Math.round(averageStock(stock))}%</span>
+            <span>Stok {Math.round(stockPercent(stock, shelfCapacity))}%</span>
           </span>
           <span className="text-[#8C715D]" aria-hidden="true">
             ·
@@ -195,6 +200,20 @@ export function GameHUD({
 
         {/* Right: Quick Action Controls */}
         <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenUpgradeShop}
+            className={`${btnSizeClass} px-3 py-2 rounded-xl bg-[#FFFBF2]/95 hover:bg-[#CCFBF1] border border-[#3E2723] text-[#2C1E18] ${
+              isIfp ? 'text-sm sm:text-base px-4' : 'text-xs sm:text-sm'
+            } font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0`}
+            title="Pengembangan Koperasi"
+          >
+            <Store className={`${isIfp ? 'w-5 h-5' : 'w-4 h-4'} text-[#0F766E]`} />
+            {!isMobile && (
+              <span className="hidden sm:inline">Kembangkan</span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={onOpenQuestLog}

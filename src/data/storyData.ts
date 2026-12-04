@@ -607,6 +607,7 @@ export function createInitialSaveState(
       snack: 5,
       atribut: 15,
     },
+    upgrades: { rak: 0, kulkas: 0, etalase: 0, gudang: 0 },
     pricesSet: false,
     challengesSolved: 0,
     soundEnabled: true,

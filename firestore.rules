@@ -53,10 +53,14 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Budget note: Firestore caps evaluation at 1000 expressions per request
+    // and /saves sits close to it. In the shape checks below, `keys().size()
+    // == N` plus a direct read of each of the N fields is equivalent to
+    // `size() == N && keys().hasOnly([...])`: a missing field raises an error,
+    // and an error denies. Dropping the hasOnly lists buys back the room the
+    // upgrades took without loosening anything.
     function isValidPlayerProfile(p) {
-      return p is map
-        && p.keys().size() == 4
-        && p.keys().hasOnly(['name', 'uniform', 'gradeLevel', 'gender'])
+      return p.keys().size() == 4
         && p.name is string && p.name.size() >= 1 && p.name.size() <= 30
         && p.uniform in ['smp-biru', 'pramuka', 'batik-hijau', 'osis-merah']
         && p.gradeLevel in [7, 8, 9]
@@ -64,27 +68,31 @@ service cloud.firestore {
     }
 
     function isValidShelfStock(s) {
-      return s is map
-        && s.keys().size() == 3
-        && s.keys().hasOnly(['alatTulis', 'snack', 'atribut'])
-        && s.alatTulis is number && s.alatTulis >= 0 && s.alatTulis <= 100
-        && s.snack is number && s.snack >= 0 && s.snack <= 100
-        && s.atribut is number && s.atribut >= 0 && s.atribut <= 100;
+      return s.keys().size() == 3
+        // 200 is the largest shelf the `rak` upgrade can buy; see
+        // src/utils/upgrades.ts, which clamps writes to the same number.
+        && s.alatTulis is number && s.alatTulis >= 0 && s.alatTulis <= 200
+        && s.snack is number && s.snack >= 0 && s.snack <= 200
+        && s.atribut is number && s.atribut >= 0 && s.atribut <= 200;
+    }
+
+    function isValidUpgrades(u) {
+      return u.keys().size() == 4
+        && u.rak is int && u.rak >= 0 && u.rak <= 3
+        && u.kulkas is int && u.kulkas >= 0 && u.kulkas <= 3
+        && u.etalase is int && u.etalase >= 0 && u.etalase <= 3
+        && u.gudang is int && u.gudang >= 0 && u.gudang <= 3;
     }
 
     function isValidCatStat(stat) {
-      return stat is map
-        && stat.keys().size() == 3
-        && stat.keys().hasOnly(['attempts', 'correct', 'points'])
+      return stat.keys().size() == 3
         && stat.attempts is int && stat.attempts >= 0 && stat.attempts <= 100000
         && stat.correct is int && stat.correct >= 0 && stat.correct <= 100000
         && stat.points is int && stat.points >= 0 && stat.points <= 10000000;
     }
 
     function isValidCategoryStats(stats) {
-      return stats is map
-        && stats.keys().size() == 5
-        && stats.keys().hasOnly(['Bilangan', 'Konversi Satuan', 'Persentase', 'Data', 'Proporsi'])
+      return stats.keys().size() == 5
         && isValidCatStat(stats['Bilangan'])
         && isValidCatStat(stats['Konversi Satuan'])
         && isValidCatStat(stats['Persentase'])
@@ -93,15 +101,18 @@ service cloud.firestore {
     }
 
     function isValidGameSave(data, userId) {
-      return data.keys().size() == 23
+      return data.keys().size() == 24
         && data.keys().hasOnly([
           'ownerId', 'profile', 'currentMap', 'playerX', 'playerY',
           'chapter', 'stepIndex', 'storyCompleted', 'cash', 'satisfaction',
           'numeracyPoints', 'categoryStats', 'day', 'timeMinutes', 'stock',
-          'pricesSet', 'challengesSolved', 'soundEnabled', 'bgmVolume',
-          'queueTimerEnabled', 'pendingDeliveryBoxes', 'createdAt', 'updatedAt'
+          'upgrades', 'pricesSet', 'challengesSolved', 'soundEnabled',
+          'bgmVolume', 'queueTimerEnabled', 'pendingDeliveryBoxes',
+          'createdAt', 'updatedAt'
         ])
-        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId && isValidId(data.ownerId)
+        // `== request.auth.uid` is stronger than isValidId() and than
+        // `== userId`, which isOwner(userId) already pins.
+        && data.ownerId == request.auth.uid
         && isValidPlayerProfile(data.profile)
         && data.currentMap in ['school', 'wholesale']
         && data.playerX is number && data.playerX >= 0 && data.playerX <= 2000
@@ -116,6 +127,7 @@ service cloud.firestore {
         && data.day is int && data.day >= 1 && data.day <= 3650
         && data.timeMinutes is int && data.timeMinutes >= 0 && data.timeMinutes <= 1440
         && isValidShelfStock(data.stock)
+        && isValidUpgrades(data.upgrades)
         && data.pricesSet is bool
         && data.challengesSolved is int && data.challengesSolved >= 0 && data.challengesSolved <= 100000
         && data.soundEnabled is bool

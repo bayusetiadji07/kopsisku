@@ -18,6 +18,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+import { MAX_SHELF, normaliseUpgrades } from './utils/upgrades';
 import { GameSaveState, NumeracyCategory } from './types/game';
 import { createEmptyCategoryStats } from './utils/storage';
 
@@ -189,10 +190,11 @@ function buildSanitizedSaveFields(state: GameSaveState) {
     day: clampInt(state.day, 1, 3650, 1),
     timeMinutes: clampInt(state.timeMinutes, 0, 1440, 450),
     stock: {
-      alatTulis: clampNumber(state.stock?.alatTulis ?? 0, 0, 100, 0),
-      snack: clampNumber(state.stock?.snack ?? 0, 0, 100, 0),
-      atribut: clampNumber(state.stock?.atribut ?? 0, 0, 100, 0),
+      alatTulis: clampNumber(state.stock?.alatTulis ?? 0, 0, MAX_SHELF, 0),
+      snack: clampNumber(state.stock?.snack ?? 0, 0, MAX_SHELF, 0),
+      atribut: clampNumber(state.stock?.atribut ?? 0, 0, MAX_SHELF, 0),
     },
+    upgrades: normaliseUpgrades(state.upgrades),
     pricesSet: Boolean(state.pricesSet),
     challengesSolved: clampInt(state.challengesSolved, 0, 100000, 0),
     soundEnabled: Boolean(state.soundEnabled),
@@ -283,6 +285,7 @@ export function subscribeCloudSave(
           snack: Number(data.stock?.snack ?? 15),
           atribut: Number(data.stock?.atribut ?? 10),
         },
+        upgrades: normaliseUpgrades(data.upgrades),
         pricesSet: Boolean(data.pricesSet),
         challengesSolved: Number(data.challengesSolved ?? 0),
         soundEnabled: data.soundEnabled ?? true,
