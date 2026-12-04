@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   verify:
-    name: lint, typecheck, firestore rules
+    name: lint, typecheck, build, firestore rules
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
