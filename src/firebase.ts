@@ -108,7 +108,10 @@ export async function syncUserProfileToCloud(user: User): Promise<void> {
     user.email.split('@')[0] ||
     'Pengurus Koperasi'
   ).slice(0, 80);
-  const safeEmail = user.email.trim().slice(0, 120);
+  // 254 is the practical maximum length of an address (RFC 5321), and matches
+  // the cap in firestore.rules. Truncating shorter would produce a value that
+  // cannot equal request.auth.token.email, which the rules now require.
+  const safeEmail = user.email.trim().slice(0, 254);
   const safePhotoUrl = (user.photoURL || '').slice(0, 500);
 
   try {
