@@ -2,10 +2,11 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Global default-deny safety net
-    match /{document=**} {
-      allow read, write: if false;
-    }
+    // NOTE: no catch-all `match /{document=**} { allow read, write: if false; }`
+    // block here. Firestore evaluates rules as a union (OR) of all matching
+    // allow statements, so a deny-all match cannot override or constrain the
+    // allow rules below -- it is a no-op that only reads like a safety net.
+    // Anything not explicitly allowed is already denied by default.
 
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
