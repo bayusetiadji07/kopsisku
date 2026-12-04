@@ -63,6 +63,53 @@ Five ranges turned out to be tested at one end only (`cash`,
 end of every range` now covers the other end of each, and the missing
 empty-`displayName` case was added for `/users`.
 
+## The one behaviour change from dropping `affectedKeys()`
+
+Raised in review, and worth stating precisely because the obvious reading
+is slightly too broad. Removing the allowlist is safe for `ownerId` and
+`createdAt` — both are pinned by the explicit equality checks, and
+mutation S3 proves it. There is exactly one other difference, and it only
+shows up on a `/saves` document that holds a key outside the 23-key
+schema:
+
+- **A full replacement that drops the stray key is now allowed.** The old
+  allowlist counted the vanishing key as "affected" and refused, so such a
+  document could never be written again. Verified against the emulator.
+- **A partial update is still refused**, before and after. `request.resource.data`
+  on an update is the *merged result*, so it still has 24 keys and fails
+  `keys().size() == 23`. Also verified.
+
+So the change is narrower than "updates may now delete unknown keys": only
+a wholesale replacement carrying a fully valid 23-key payload can, with
+`ownerId` and `createdAt` preserved. That is normalisation toward the
+schema, not a loosening — and it un-bricks a document the old rule had
+frozen permanently. Both edges are pinned by tests in
+`rules.test.ts` ("normalise a legacy save", "partial update to a legacy
+save").
+
+## Still open, for the owner to decide
+
+Neither is privilege escalation — both concern fields a user writes into
+their *own* document, so they matter only if the app trusts them
+downstream. Both verified against the emulator.
+
+1. **`users/{uid}.email` is not pinned to the verified token email.**
+   `isValidUserProfile()` checks only `is string` and a 3–120 length. A
+   verified user can store `attacker@evil.example` in their own profile.
+   Anything that reads this field as an identity — support lookups, admin
+   screens, matching — is reading self-reported data. Pinning it with
+   `data.email == request.auth.token.email` would close it, at the cost of
+   breaking profiles whose email later changes at the provider.
+
+2. **`users/{uid}.photoUrl` has no scheme restriction.** It accepts
+   `javascript:alert(1)`. Harmless in an `<img src>`, which will not
+   execute it, but not if it ever reaches an `<a href>` or is interpolated
+   into markup. A `matches('^https://.*')` check would close it.
+
+Left unfixed deliberately: both are judgement calls about the product, not
+defects with an obviously correct answer, and this branch's remit was the
+harness.
+
 ## Mutation testing
 
 Each mutation was applied to `firestore.rules`, the relevant case run, and

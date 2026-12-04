@@ -29,6 +29,7 @@ import {
   getDoc,
   getDocs,
   setDoc,
+  updateDoc,
 } from 'firebase/firestore';
 import {
   ALICE,
@@ -389,6 +390,37 @@ describe('additional invariants', () => {
         validGameSave(ALICE, { stock: { alatTulis: 101, snack: 0, atribut: 0 } })
       )
     );
+  });
+
+  // Dropping the `affectedKeys().hasOnly([...])` allowlist from /saves update
+  // (see FINDINGS.md) has one deliberate behaviour change, and these two pin
+  // its exact edge. A save that somehow holds a key outside the 23-key schema
+  // can now be normalised by a full replacement -- the old allowlist counted
+  // the vanishing key as "affected" and refused. Partial updates to such a
+  // document are still refused either way, because the merged result has 24
+  // keys and fails `keys().size() == 23`.
+  it('lets an owner normalise a legacy save holding an off-schema key', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'saves', ALICE), {
+        ...seedGameSave(ALICE),
+        legacyJunk: 'written before the schema was pinned',
+      });
+    });
+    const db = verified(env, ALICE).firestore();
+    await assertSucceeds(
+      setDoc(doc(db, 'saves', ALICE), gameSaveUpdate(ALICE, { cash: 777 }))
+    );
+  });
+
+  it('still rejects a partial update to a legacy save holding an off-schema key', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'saves', ALICE), {
+        ...seedGameSave(ALICE),
+        legacyJunk: 'written before the schema was pinned',
+      });
+    });
+    const db = verified(env, ALICE).firestore();
+    await assertFails(updateDoc(doc(db, 'saves', ALICE), { cash: 123 }));
   });
 
   it('rejects another user deleting your save', async () => {
