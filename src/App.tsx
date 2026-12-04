@@ -57,6 +57,7 @@ import {
   generatePapanHargaChallenge,
   generateRandomEventChallenge,
 } from './utils/numeracyEngine';
+import { applyCashierSale, saleEarnings } from './utils/shopStock';
 import { soundFX } from './utils/sound';
 import {
   clearSaveState,
@@ -787,12 +788,23 @@ export default function App() {
       let nextStock = { ...prev.stock };
       let nextPricesSet = prev.pricesSet;
       let nextPendingBoxes = prev.pendingDeliveryBoxes;
+      let earned = data.cashDeltaCorrect;
+
+      // Serving a customer takes goods off the shelves. A shelf that was
+      // already empty costs the takings rather than the sale itself, so the
+      // story can never be blocked by the state of the stock -- and the
+      // grosir challenge that refills it is repeatable at will.
+      if (data.stationKind === 'kasir') {
+        const sale = applyCashierSale(prev.stock);
+        nextStock = sale.stock;
+        earned = saleEarnings(data.cashDeltaCorrect, sale.earningsFactor);
+      }
 
       if (data.triggersDeliveryBox) {
         nextStock = {
-          alatTulis: Math.min(100, Math.max(85, prev.stock.alatTulis + 35)),
-          snack: Math.min(100, Math.max(80, prev.stock.snack + 35)),
-          atribut: Math.min(100, Math.max(75, prev.stock.atribut + 30)),
+          alatTulis: Math.min(100, Math.max(85, nextStock.alatTulis + 35)),
+          snack: Math.min(100, Math.max(80, nextStock.snack + 35)),
+          atribut: Math.min(100, Math.max(75, nextStock.atribut + 30)),
         };
         if (prev.currentMap === 'wholesale') {
           nextPendingBoxes = true;
@@ -806,7 +818,7 @@ export default function App() {
 
       return {
         ...prev,
-        cash: Math.max(0, prev.cash + data.cashDeltaCorrect),
+        cash: Math.max(0, prev.cash + earned),
         satisfaction: Math.max(
           1.0,
           Math.min(5.0, prev.satisfaction + data.satisfactionDeltaCorrect)
@@ -989,6 +1001,7 @@ export default function App() {
         cash={save.cash}
         satisfaction={save.satisfaction}
         numeracyPoints={save.numeracyPoints}
+        stock={save.stock}
         chapter={save.chapter}
         currentMap={save.currentMap}
         activeStep={activeStep}
