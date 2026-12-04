@@ -10,7 +10,6 @@ import {
   deleteDoc,
   doc,
   getDoc,
-  getDocFromServer,
   getFirestore,
   onSnapshot,
   serverTimestamp,
@@ -37,21 +36,38 @@ export enum OperationType {
   WRITE = 'write',
 }
 
+/**
+ * Diagnostic payload for a failed Firestore operation.
+ *
+ * Deliberately free of personal data: no email addresses, no display names and
+ * no per-provider identities. Only the opaque auth uid and coarse auth flags
+ * are kept, since those are what actually explain a PERMISSION_DENIED.
+ */
 export interface FirestoreErrorInfo {
   error: string;
   operationType: OperationType;
   path: string | null;
   authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
+    userId: string | null;
+    emailVerified: boolean | null;
+    isAnonymous: boolean | null;
+    providerIds: string[];
   };
+}
+
+/** Error thrown by every Firestore helper in this module. */
+export class FirestoreOperationError extends Error {
+  readonly info: FirestoreErrorInfo;
+
+  constructor(info: FirestoreErrorInfo) {
+    super(
+      `Firestore ${info.operationType} failed` +
+        (info.path ? ` on "${info.path}"` : '') +
+        `: ${info.error}`
+    );
+    this.name = 'FirestoreOperationError';
+    this.info = info;
+  }
 }
 
 export function handleFirestoreError(
@@ -59,40 +75,20 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
+  const user = auth.currentUser;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
+      userId: user?.uid ?? null,
+      emailVerified: user?.emailVerified ?? null,
+      isAnonymous: user?.isAnonymous ?? null,
+      providerIds: user?.providerData?.map((p) => p.providerId) ?? [],
     },
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  throw new FirestoreOperationError(errInfo);
 }
-
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message.includes('the client is offline')
-    ) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-void testConnection();
 
 export async function signInWithGoogle(): Promise<User> {
   const result = await signInWithPopup(auth, googleProvider);
