@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: lint, typecheck, build, firestore rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      # The Firestore emulator is a Java program; firebase-tools only wraps it,
+      # so `bun run test` cannot start without a JDK on PATH.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # firebase-tools downloads the emulator jar on first use. Caching it keeps
+      # the run from depending on that download every time.
+      - name: Cache Firestore emulator
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: firebase-emulators-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      # Not redundant with typecheck: the Vite/Rolldown build has caught
+      # problems that `tsc --noEmit` lets through.
+      - name: Build
+        run: bun run build
+
+      # Runs tests/firestore-rules against firestore.rules in the emulator:
+      # the security_spec.md "Dirty Dozen" payloads plus the happy paths the
+      # game depends on. See tests/firestore-rules/FINDINGS.md.
+      - name: Firestore rules harness
+        run: bun run test
