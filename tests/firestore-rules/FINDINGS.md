@@ -147,7 +147,16 @@ After both fixes:
 | S9 | `email == request.auth.token.email` removed | detected | **detected** |
 | S10 | `photoUrl` scheme check removed | detected | **detected** |
 | S11 | `photoUrl` check forgets the empty-string branch | detected | **detected** |
+| S12 | `allow list: if false` → `if isSignedIn()` on both collections | detected | **detected** |
+| S13 | `satisfaction <= 5` removed (the end S7 does not touch) | detected | **detected** |
 | C1 | two independent `is bool` checks reordered (no semantic change) | **not** detected | **not detected** |
+
+S12 and S13 were added when the suite was re-run to gate CI on it: S12
+covers `security_spec.md` §2.12, the one payload the table above had no
+mutation for, and each failed exactly one case (`§2.12 rejects listing the
+users and saves collections` and `§2.11 rejects out-of-range cash,
+satisfaction and chapter`), leaving the other 30 green — so the suite
+localises a regression rather than just going red.
 
 S1 is the one that flipped: undetectable before Finding 1 was fixed,
 detected after. S3 is the one that matters for the `affectedKeys()`
@@ -177,3 +186,8 @@ filter arrives truncated.
 
 Requires a JDK on `PATH` — the Firestore emulator is a Java program and
 `firebase-tools` only wraps it.
+
+On every pull request, `.github/workflows/ci.yml` runs this suite alongside
+`lint`, `typecheck` and `build`, with Temurin 21 installed for the emulator,
+so a rules change that breaks one of these cases fails the PR instead of
+reaching `main`.
