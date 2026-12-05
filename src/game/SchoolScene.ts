@@ -9,6 +9,7 @@ import {
   SERVED_COOLDOWN,
   WALKOUT_COOLDOWN,
   hasGivenUp,
+  positionsAfterLeaving,
 } from '../utils/queue';
 import {
   generateAllWorldTextures,
@@ -797,10 +798,13 @@ export class SchoolScene extends Phaser.Scene {
       });
 
       if (queuedFront) {
-        queuedFront.awayTimer = SERVED_COOLDOWN;
         queuedFront.queueWaitSeconds = 0;
         queuedFront.queueMood = 'happy';
-        this.activeQueueCap = Math.max(2, this.activeQueueCap - 1);
+        // The line steps forward and the served customer goes to the back.
+        // This used to shrink activeQueueCap instead, which dropped whoever
+        // held the highest index -- serving Riko sent Maya home.
+        this.shiftQueueAfterLeaving(queuedFront);
+        queuedFront.awayTimer = SERVED_COOLDOWN;
       }
       for (const npc of this.npcs) {
         if (npc !== queuedFront && npc.queueIndex >= 0 && npc.queueStage === 'slot') {
@@ -1179,6 +1183,17 @@ export class SchoolScene extends Phaser.Scene {
     this.playerLabel.setPosition(this.player.x, this.player.y - 34);
   }
 
+  /** Close the gap a departing customer leaves and send them to the back. */
+  private shiftQueueAfterLeaving(leaving: ActiveNpc) {
+    const next = positionsAfterLeaving(
+      this.npcs.map((n) => n.queueIndex),
+      leaving.queueIndex
+    );
+    this.npcs.forEach((n, i) => {
+      n.queueIndex = next[i];
+    });
+  }
+
   /** Clear a customer off the counter and keep them away for a while. */
   private sendCustomerHome(npc: ActiveNpc, cooldown: number) {
     npc.awayTimer = cooldown;
@@ -1245,6 +1260,7 @@ export class SchoolScene extends Phaser.Scene {
             // existed, an impatient mood was only an icon shaking faster --
             // nothing read it, so ignoring the queue cost the player nothing.
             if (hasGivenUp(npc.queueWaitSeconds)) {
+              this.shiftQueueAfterLeaving(npc);
               this.sendCustomerHome(npc, WALKOUT_COOLDOWN);
               this.callbacks.onCustomerWalkout?.();
               continue;

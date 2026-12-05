@@ -5,6 +5,7 @@ import {
   WALKOUT_AFTER,
   hasGivenUp,
   isImpatient,
+  positionsAfterLeaving,
   satisfactionAfterWalkout,
   secondsBeforeWalkout,
 } from '../src/utils/queue';
@@ -43,5 +44,47 @@ describe('satisfactionAfterWalkout', () => {
     let sat = 4;
     for (let i = 0; i < 3; i++) sat = satisfactionAfterWalkout(sat);
     expect(sat).toBeGreaterThan(MIN_SATISFACTION + 1.5);
+  });
+});
+
+describe('positionsAfterLeaving', () => {
+  it('moves everyone behind the leaver one place forward', () => {
+    // Riko 0, Nabila 1, Bagus 2, Maya 3; Riko is served
+    expect(positionsAfterLeaving([0, 1, 2, 3], 0)).toEqual([3, 0, 1, 2]);
+  });
+
+  it('sends the leaver to the back, not out of the game', () => {
+    const after = positionsAfterLeaving([0, 1, 2, 3], 0);
+    expect(after[0]).toBe(3);
+    expect(new Set(after)).toEqual(new Set([0, 1, 2, 3]));
+  });
+
+  it('leaves those already ahead of the leaver where they are', () => {
+    expect(positionsAfterLeaving([0, 1, 2, 3], 2)).toEqual([0, 1, 3, 2]);
+  });
+
+  // The regression: serving used to drop whoever held the highest index.
+  it('never removes a customer the player did not serve', () => {
+    const before = [0, 1, 2, 3];
+    const after = positionsAfterLeaving(before, 0);
+    expect(after.filter((i) => i >= 0)).toHaveLength(before.length);
+  });
+
+  it('ignores anyone who is not in the queue', () => {
+    expect(positionsAfterLeaving([-1, 0, -1, 1], 0)).toEqual([-1, 1, -1, 0]);
+  });
+
+  it('is a no-op when nobody is queueing', () => {
+    expect(positionsAfterLeaving([-1, -1], 0)).toEqual([-1, -1]);
+  });
+
+  it('handles a queue of one', () => {
+    expect(positionsAfterLeaving([0], 0)).toEqual([0]);
+  });
+
+  it('keeps positions a permutation however often someone leaves', () => {
+    let pos = [0, 1, 2, 3];
+    for (let i = 0; i < 12; i++) pos = positionsAfterLeaving(pos, 0);
+    expect(new Set(pos)).toEqual(new Set([0, 1, 2, 3]));
   });
 });
