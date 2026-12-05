@@ -728,3 +728,257 @@ export function generateBab6ShuChallenge(
     satisfactionDeltaWrong: -0.1,
   };
 }
+
+/**
+ * Bab 2 / Papan Harga: harga pokok penjualan (HPP) ke harga jual.
+ *
+ * The co-op buys by the pack and sells by the piece, and the board price has
+ * to cover the cost plus a margin, rounded to a coin pupils actually carry.
+ * This is the arithmetic a real pengurus does before writing the board.
+ */
+export function generateHppMarginChallenge(grade: GradeLevel): ChallengeData {
+  const items =
+    grade === 7
+      ? [
+          { name: 'buku tulis', packName: 'lusin', packSize: 12, packCost: 24000, margin: 25 },
+          { name: 'pulpen', packName: 'pak', packSize: 10, packCost: 15000, margin: 20 },
+        ]
+      : grade === 8
+      ? [
+          { name: 'pensil 2B', packName: 'lusin', packSize: 12, packCost: 21000, margin: 30 },
+          { name: 'penghapus', packName: 'kodi', packSize: 20, packCost: 24000, margin: 25 },
+        ]
+      : [
+          { name: 'buku gambar', packName: 'lusin', packSize: 12, packCost: 42000, margin: 35 },
+          { name: 'spidol', packName: 'pak', packSize: 10, packCost: 38000, margin: 30 },
+        ];
+  const it = pickRandom(items);
+  const hpp = it.packCost / it.packSize;
+  const withMargin = hpp * (1 + it.margin / 100);
+  // Pupils pay in 500s, so the board price is rounded up to the next 500.
+  const price = Math.ceil(withMargin / 500) * 500;
+
+  return {
+    id: 'challenge_b2_hpp',
+    category: 'Persentase',
+    stationKind: 'papan_harga',
+    stationTitle: 'Papan Harga Koperasi · Menentukan Harga Jual',
+    chapterLabel: 'Bab 2 · Harga yang Masuk Akal',
+    prompt: `Koperasi membeli ${it.name} seharga ${formatRupiah(it.packCost)} per ${it.packName} (isi ${it.packSize}). Bu Rahma meminta keuntungan ${it.margin}% dari harga pokok, lalu harga jual DIBULATKAN KE ATAS ke kelipatan Rp500 supaya mudah dikembalikan. Berapa harga jual satu ${it.name}?`,
+    contextData: [
+      { label: `Harga 1 ${it.packName}`, value: formatRupiah(it.packCost) },
+      { label: `Isi 1 ${it.packName}`, value: `${it.packSize} buah` },
+      { label: 'Keuntungan diminta', value: `${it.margin}%` },
+      { label: 'Pembulatan', value: 'ke atas, kelipatan Rp500' },
+    ],
+    inputType: 'currency',
+    inputLabel: 'Harga Jual per Buah (Rp)',
+    inputPlaceholder: 'Contoh: 2.500',
+    expectedAnswer: price,
+    hints: {
+      konsep:
+        'Harga pokok per buah = Harga Paket ÷ Isi. Lalu tambahkan keuntungan dalam persen, baru bulatkan ke atas.',
+      langkah: `1) HPP = ${formatRupiah(it.packCost)} ÷ ${it.packSize}. 2) Tambah ${it.margin}%: HPP × ${(1 + it.margin / 100).toFixed(2)}. 3) Bulatkan ke atas ke kelipatan 500.`,
+      pembahasan: `HPP = ${formatRupiah(it.packCost)} ÷ ${it.packSize} = ${formatRupiah(hpp)}. Dengan untung ${it.margin}% menjadi ${formatRupiah(Math.round(withMargin))}. Dibulatkan ke atas ke kelipatan Rp500 = ${formatRupiah(price)}.`,
+    },
+    explanationCorrect: `Tepat! Harga pokoknya ${formatRupiah(hpp)}, dan dengan untung ${it.margin}% harga jualnya menjadi ${formatRupiah(price)} per buah.`,
+    cashDeltaCorrect: 0,
+    cashDeltaWrong: 0,
+    satisfactionDeltaCorrect: 0.2,
+    satisfactionDeltaWrong: -0.1,
+  };
+}
+
+/**
+ * Bab 3 / Rak Snack: barang mendekati kedaluwarsa.
+ *
+ * Every school co-op loses money to snacks nobody bought in time. Clearing
+ * them at a discount beats throwing them away, and working out which is
+ * which is a percentage problem with a real answer.
+ */
+export function generateKedaluwarsaChallenge(grade: GradeLevel): ChallengeData {
+  const cases =
+    grade === 7
+      ? [{ item: 'roti cokelat', qty: 8, normal: 3000, disc: 25 }]
+      : grade === 8
+      ? [{ item: 'susu kotak', qty: 12, normal: 4500, disc: 30 }]
+      : [{ item: 'roti isi keju', qty: 15, normal: 5500, disc: 40 }];
+  const c = pickRandom(cases);
+  const discounted = c.normal * (1 - c.disc / 100);
+  const total = Math.round(discounted * c.qty);
+
+  return {
+    id: 'challenge_b3_kedaluwarsa',
+    category: 'Persentase',
+    stationKind: 'event',
+    stationTitle: 'Rak Snack · Barang Mendekati Kedaluwarsa',
+    chapterLabel: 'Bab 3 · Jangan Sampai Terbuang',
+    prompt: `Ada ${c.qty} ${c.item} yang kedaluwarsa lusa. Harga normalnya ${formatRupiah(c.normal)}. Daripada terbuang, Bu Rahma menyuruh menjualnya dengan diskon ${c.disc}%. Kalau semuanya laku, berapa uang yang masuk ke kas?`,
+    contextData: [
+      { label: 'Jumlah barang', value: `${c.qty} buah` },
+      { label: 'Harga normal', value: formatRupiah(c.normal) },
+      { label: 'Diskon', value: `${c.disc}%` },
+    ],
+    inputType: 'currency',
+    inputLabel: 'Total Uang Masuk (Rp)',
+    inputPlaceholder: 'Contoh: 18.000',
+    expectedAnswer: total,
+    hints: {
+      konsep:
+        'Diskon memotong harga. Harga setelah diskon = Harga Normal × (100% − diskon). Baru dikalikan jumlah barang.',
+      langkah: `1) Harga diskon = ${formatRupiah(c.normal)} × ${(1 - c.disc / 100).toFixed(2)}. 2) Total = harga diskon × ${c.qty}.`,
+      pembahasan: `Diskon ${c.disc}% dari ${formatRupiah(c.normal)} menyisakan ${formatRupiah(discounted)} per buah. Total ${c.qty} × ${formatRupiah(discounted)} = ${formatRupiah(total)}.`,
+    },
+    explanationCorrect: `Betul! Dijual ${formatRupiah(discounted)} per buah, ${c.qty} buah masuk ${formatRupiah(total)} ke kas — jauh lebih baik daripada terbuang.`,
+    cashDeltaCorrect: total,
+    cashDeltaWrong: -2000,
+    satisfactionDeltaCorrect: 0.25,
+    satisfactionDeltaWrong: -0.15,
+  };
+}
+
+/**
+ * Bab 4 / Stok Opname: catatan buku versus hitungan fisik.
+ *
+ * A real co-op counts the shelves against the book every so often, and the
+ * gap is the thing worth teaching: how big it is, and how big it is as a
+ * share of what the book claimed.
+ */
+export function generateStokOpnameChallenge(grade: GradeLevel): ChallengeData {
+  const cases =
+    grade === 7
+      ? [{ item: 'buku tulis', book: 40, real: 36 }]
+      : grade === 8
+      ? [{ item: 'pulpen', book: 80, real: 74 }]
+      : [{ item: 'penghapus', book: 120, real: 108 }];
+  const c = pickRandom(cases);
+  const gap = c.book - c.real;
+  const pct = (gap / c.book) * 100;
+
+  return {
+    id: 'challenge_b4_opname',
+    category: 'Persentase',
+    stationKind: 'audit',
+    stationTitle: 'Stok Opname · Catatan vs Hitungan Fisik',
+    chapterLabel: 'Bab 4 · Menghitung Ulang Rak',
+    prompt: `Stok opname bulanan. Buku stok mencatat ${c.book} ${c.item}, tetapi setelah dihitung satu per satu di rak hanya ada ${c.real}. Berapa PERSEN selisihnya terhadap catatan buku?`,
+    contextData: [
+      { label: 'Catatan buku stok', value: `${c.book} buah` },
+      { label: 'Hitungan fisik di rak', value: `${c.real} buah` },
+      { label: 'Selisih', value: 'cari sendiri' },
+    ],
+    inputType: 'percent',
+    inputLabel: 'Selisih terhadap Catatan (%)',
+    inputPlaceholder: 'Contoh: 10',
+    expectedAnswer: pct,
+    unitSuffix: '%',
+    hints: {
+      konsep:
+        'Selisih = Catatan − Fisik. Persentasenya dihitung TERHADAP CATATAN, bukan terhadap hitungan fisik.',
+      langkah: `1) Selisih = ${c.book} − ${c.real}. 2) Persen = (Selisih ÷ ${c.book}) × 100.`,
+      pembahasan: `Selisih = ${c.book} − ${c.real} = ${gap} buah. Persentase = (${gap} ÷ ${c.book}) × 100 = ${pct.toFixed(1)}%.`,
+    },
+    explanationCorrect: `Tepat, selisihnya ${gap} buah atau ${pct.toFixed(1)}% dari catatan. Selisih sebesar ini harus dicatat dan dicari sebabnya, bukan didiamkan.`,
+    cashDeltaCorrect: 15000,
+    cashDeltaWrong: 0,
+    satisfactionDeltaCorrect: 0.25,
+    satisfactionDeltaWrong: -0.1,
+  };
+}
+
+/**
+ * Bab 5 / Barang Titipan: konsinyasi dari siswa.
+ *
+ * Pupils bring home-made snacks for the co-op to sell and take a cut. The
+ * payout is the arithmetic, and the fairness of the cut is the lesson.
+ */
+export function generateTitipanChallenge(grade: GradeLevel): ChallengeData {
+  const cases =
+    grade === 7
+      ? [{ item: 'kue bolu', qty: 20, price: 2500, fee: 20 }]
+      : grade === 8
+      ? [{ item: 'keripik singkong', qty: 25, price: 4000, fee: 25 }]
+      : [{ item: 'risoles', qty: 32, price: 3500, fee: 30 }];
+  const c = pickRandom(cases);
+  const gross = c.qty * c.price;
+  const share = Math.round((gross * c.fee) / 100);
+  const payout = gross - share;
+
+  return {
+    id: 'challenge_b5_titipan',
+    category: 'Proporsi',
+    stationKind: 'event',
+    stationTitle: 'Barang Titipan Siswa · Bagi Hasil',
+    chapterLabel: 'Bab 5 · Titipan Teman',
+    prompt: `Seorang siswa menitipkan ${c.qty} ${c.item} untuk dijual di koperasi, harga ${formatRupiah(c.price)} per buah. Kesepakatannya koperasi mengambil ${c.fee}% dari hasil penjualan sebagai jasa. Kalau semuanya laku, berapa uang yang harus DISERAHKAN kepada siswa itu?`,
+    contextData: [
+      { label: 'Jumlah titipan', value: `${c.qty} buah` },
+      { label: 'Harga jual', value: `${formatRupiah(c.price)} / buah` },
+      { label: 'Bagian koperasi', value: `${c.fee}%` },
+    ],
+    inputType: 'currency',
+    inputLabel: 'Uang untuk Pemilik Titipan (Rp)',
+    inputPlaceholder: 'Contoh: 40.000',
+    expectedAnswer: payout,
+    hints: {
+      konsep:
+        'Hitung dulu seluruh hasil penjualan. Koperasi mengambil sebagian sebagai jasa; sisanya hak pemilik titipan.',
+      langkah: `1) Hasil penjualan = ${c.qty} × ${formatRupiah(c.price)}. 2) Bagian koperasi = ${c.fee}% dari hasil itu. 3) Hak siswa = hasil − bagian koperasi.`,
+      pembahasan: `Hasil penjualan = ${c.qty} × ${formatRupiah(c.price)} = ${formatRupiah(gross)}. Bagian koperasi ${c.fee}% = ${formatRupiah(share)}. Yang diserahkan ke siswa = ${formatRupiah(gross)} − ${formatRupiah(share)} = ${formatRupiah(payout)}.`,
+    },
+    explanationCorrect: `Betul. Dari ${formatRupiah(gross)} hasil penjualan, koperasi menerima jasa ${formatRupiah(share)} dan siswa menerima ${formatRupiah(payout)}. Catat di buku titipan supaya tidak ada salah paham.`,
+    cashDeltaCorrect: share,
+    cashDeltaWrong: -2500,
+    satisfactionDeltaCorrect: 0.3,
+    satisfactionDeltaWrong: -0.15,
+  };
+}
+
+/**
+ * Bab 6 / Simpanan Anggota: simpanan pokok dan simpanan wajib.
+ *
+ * The savings members pay in are what a co-operative actually runs on, and
+ * the game talked about SHU without ever showing where the modal came from.
+ */
+export function generateSimpananChallenge(grade: GradeLevel): ChallengeData {
+  const cases =
+    grade === 7
+      ? [{ members: 20, pokok: 10000, wajib: 2000, months: 6 }]
+      : grade === 8
+      ? [{ members: 35, pokok: 15000, wajib: 2500, months: 8 }]
+      : [{ members: 48, pokok: 20000, wajib: 3000, months: 10 }];
+  const c = pickRandom(cases);
+  const totalPokok = c.members * c.pokok;
+  const totalWajib = c.members * c.wajib * c.months;
+  const total = totalPokok + totalWajib;
+
+  return {
+    id: 'challenge_b6_simpanan',
+    category: 'Bilangan',
+    stationKind: 'shu',
+    stationTitle: 'Buku Simpanan Anggota · Modal Koperasi',
+    chapterLabel: 'Bab 6 · Dari Mana Modalnya',
+    prompt: `Koperasi punya ${c.members} anggota. Setiap anggota membayar simpanan pokok ${formatRupiah(c.pokok)} SATU KALI saat mendaftar, ditambah simpanan wajib ${formatRupiah(c.wajib)} SETIAP BULAN. Setelah ${c.months} bulan berjalan, berapa total simpanan yang terkumpul?`,
+    contextData: [
+      { label: 'Jumlah anggota', value: `${c.members} siswa` },
+      { label: 'Simpanan pokok', value: `${formatRupiah(c.pokok)} (sekali)` },
+      { label: 'Simpanan wajib', value: `${formatRupiah(c.wajib)} / bulan` },
+      { label: 'Sudah berjalan', value: `${c.months} bulan` },
+    ],
+    inputType: 'currency',
+    inputLabel: 'Total Simpanan Terkumpul (Rp)',
+    inputPlaceholder: 'Contoh: 440.000',
+    expectedAnswer: total,
+    hints: {
+      konsep:
+        'Simpanan pokok dibayar sekali saja, simpanan wajib dibayar berulang tiap bulan. Hitung keduanya terpisah lalu jumlahkan.',
+      langkah: `1) Pokok = ${c.members} × ${formatRupiah(c.pokok)}. 2) Wajib = ${c.members} × ${formatRupiah(c.wajib)} × ${c.months} bulan. 3) Jumlahkan keduanya.`,
+      pembahasan: `Simpanan pokok = ${c.members} × ${formatRupiah(c.pokok)} = ${formatRupiah(totalPokok)}. Simpanan wajib = ${c.members} × ${formatRupiah(c.wajib)} × ${c.months} = ${formatRupiah(totalWajib)}. Total = ${formatRupiah(total)}.`,
+    },
+    explanationCorrect: `Tepat! Modal koperasi terkumpul ${formatRupiah(total)} — ${formatRupiah(totalPokok)} dari simpanan pokok dan ${formatRupiah(totalWajib)} dari simpanan wajib. Inilah uang yang dipakai belanja stok selama ini.`,
+    cashDeltaCorrect: 20000,
+    cashDeltaWrong: 0,
+    satisfactionDeltaCorrect: 0.3,
+    satisfactionDeltaWrong: -0.1,
+  };
+}

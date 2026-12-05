@@ -54,9 +54,14 @@ import {
   generateBab4AuditChallenge,
   generateBab6ShuChallenge,
   generateGrosirChallenge,
+  generateHppMarginChallenge,
   generateKasirChallenge,
+  generateKedaluwarsaChallenge,
   generatePapanHargaChallenge,
   generateRandomEventChallenge,
+  generateSimpananChallenge,
+  generateStokOpnameChallenge,
+  generateTitipanChallenge,
 } from './utils/numeracyEngine';
 import {
   applyCashierSale,
@@ -95,6 +100,16 @@ function buildStoryChallenge(
   switch (challengeId) {
     case 'challenge_b1_grosir':
       return generateGrosirChallenge(grade, save.cash, 'bab1');
+    case 'challenge_b2_hpp':
+      return generateHppMarginChallenge(grade);
+    case 'challenge_b3_kedaluwarsa':
+      return generateKedaluwarsaChallenge(grade);
+    case 'challenge_b4_opname':
+      return generateStokOpnameChallenge(grade);
+    case 'challenge_b5_titipan':
+      return generateTitipanChallenge(grade);
+    case 'challenge_b6_simpanan':
+      return generateSimpananChallenge(grade);
     case 'challenge_b2_harga':
       return generatePapanHargaChallenge(grade, 'bab2');
     case 'challenge_b3_istirahat':
