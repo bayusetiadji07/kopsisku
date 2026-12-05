@@ -16,8 +16,11 @@ export const SHELF_LABELS: Record<ShelfKey, string> = {
  */
 export const SALE_DRAW: ShelfStock = { alatTulis: 6, snack: 10, atribut: 4 };
 
-/** At or below this, the shelf is worth warning the player about. */
-export const LOW_SHELF = 20;
+/** Shelf size before any upgrade. */
+export const DEFAULT_CAPACITY = 100;
+
+/** At or below this share of capacity, the shelf is worth warning about. */
+export const LOW_SHELF_SHARE = 0.2;
 
 export interface SaleOutcome {
   stock: ShelfStock;
@@ -31,8 +34,8 @@ export interface SaleOutcome {
   earningsFactor: number;
 }
 
-function clampShelf(value: number): number {
-  return Math.max(0, Math.min(100, value));
+function clampShelf(value: number, capacity: number): number {
+  return Math.max(0, Math.min(capacity, value));
 }
 
 /**
@@ -44,13 +47,17 @@ function clampShelf(value: number): number {
  * still advances, only the takings shrink. The grosir challenge restocks and
  * is repeatable at will, so no state of the shelves can strand a player.
  */
-export function applyCashierSale(stock: ShelfStock): SaleOutcome {
+export function applyCashierSale(
+  stock: ShelfStock,
+  draw: ShelfStock = SALE_DRAW,
+  capacity = DEFAULT_CAPACITY
+): SaleOutcome {
   const emptyShelves = SHELF_KEYS.filter((key) => stock[key] <= 0);
 
   const next: ShelfStock = {
-    alatTulis: clampShelf(stock.alatTulis - SALE_DRAW.alatTulis),
-    snack: clampShelf(stock.snack - SALE_DRAW.snack),
-    atribut: clampShelf(stock.atribut - SALE_DRAW.atribut),
+    alatTulis: clampShelf(stock.alatTulis - draw.alatTulis, capacity),
+    snack: clampShelf(stock.snack - draw.snack, capacity),
+    atribut: clampShelf(stock.atribut - draw.atribut, capacity),
   };
 
   return {
@@ -66,10 +73,45 @@ export function saleEarnings(fullAmount: number, factor: number): number {
   return Math.round(fullAmount * factor);
 }
 
-export function lowShelves(stock: ShelfStock): ShelfKey[] {
-  return SHELF_KEYS.filter((key) => stock[key] <= LOW_SHELF);
+export function lowShelves(
+  stock: ShelfStock,
+  capacity = DEFAULT_CAPACITY
+): ShelfKey[] {
+  const mark = capacity * LOW_SHELF_SHARE;
+  return SHELF_KEYS.filter((key) => stock[key] <= mark);
 }
 
 export function averageStock(stock: ShelfStock): number {
   return (stock.alatTulis + stock.snack + stock.atribut) / SHELF_KEYS.length;
+}
+
+/** How full the shelves are, 0..100, so a bigger shop is not read as fuller. */
+export function stockPercent(
+  stock: ShelfStock,
+  capacity = DEFAULT_CAPACITY
+): number {
+  return (averageStock(stock) / capacity) * 100;
+}
+
+/** Restocking a shelf, respecting the capacity the player has bought. */
+export function restockShelves(
+  stock: ShelfStock,
+  topUp: number,
+  capacity = DEFAULT_CAPACITY
+): ShelfStock {
+  const floorShare = { alatTulis: 0.85, snack: 0.8, atribut: 0.75 };
+  return {
+    alatTulis: clampShelf(
+      Math.max(capacity * floorShare.alatTulis, stock.alatTulis + topUp),
+      capacity
+    ),
+    snack: clampShelf(
+      Math.max(capacity * floorShare.snack, stock.snack + topUp),
+      capacity
+    ),
+    atribut: clampShelf(
+      Math.max(capacity * floorShare.atribut, stock.atribut + topUp),
+      capacity
+    ),
+  };
 }

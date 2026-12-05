@@ -31,6 +31,7 @@ export interface SceneBridgeState {
   playerName: string;
   timePhase: TimePhase;
   stock: ShelfStock;
+  shelfCapacity: number;
   satisfaction: number;
   activeTargetId: InteractableType | null;
   activeTargetMap: MapId | null;
@@ -96,6 +97,7 @@ export class SchoolScene extends Phaser.Scene {
   private questBangBaseY = 0;
   private compassArrow!: Phaser.GameObjects.Image;
   private ambientOverlay!: Phaser.GameObjects.Rectangle;
+  private motes?: Phaser.GameObjects.Particles.ParticleEmitter;
 
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private keys!: {
@@ -140,6 +142,49 @@ export class SchoolScene extends Phaser.Scene {
     this.lastDeliverySeq = data.bridge.deliveryAnimSeq;
     this.lastCoinBurstSeq = data.bridge.coinBurstSeq;
     this.lastPriceBoardSeq = data.bridge.priceBoardOpenSeq;
+  }
+
+  /**
+   * Painted props, loaded under their own keys so they never collide with the
+   * procedural textures of the same name. Each carries the on-screen size it
+   * should take: the source art is ~420px square while the drawn tiles it
+   * replaces were 44x32, so without this every prop would render enormous.
+   */
+  private static readonly ART_PROPS: Record<
+    string,
+    { file: string; w: number; h: number }
+  > = {
+    art_shelf_full: { file: 'shelf-full', w: 46, h: 46 },
+    art_shelf_half: { file: 'shelf-half', w: 46, h: 46 },
+    art_shelf_empty: { file: 'shelf-empty', w: 46, h: 46 },
+    art_tree: { file: 'tree', w: 56, h: 58 },
+    art_bench: { file: 'bench', w: 50, h: 36 },
+    art_kasir: { file: 'kasir', w: 66, h: 52 },
+  };
+
+  /** Which procedural key each painted prop stands in for. */
+  private static readonly ART_FOR: Record<string, string> = {
+    prop_tree: 'art_tree',
+    prop_bench: 'art_bench',
+    prop_kasir: 'art_kasir',
+    prop_shelf_full: 'art_shelf_full',
+    prop_shelf_half: 'art_shelf_half',
+    prop_shelf_empty: 'art_shelf_empty',
+  };
+
+  public preload() {
+    for (const [key, spec] of Object.entries(SchoolScene.ART_PROPS)) {
+      if (!this.textures.exists(key)) {
+        this.load.image(key, `/assets/props/${spec.file}.webp`);
+      }
+    }
+  }
+
+  private applyArtProp(img: Phaser.GameObjects.Image, key: string) {
+    const spec = SchoolScene.ART_PROPS[key];
+    if (!spec) return;
+    img.setTexture(key);
+    img.setDisplaySize(spec.w, spec.h);
   }
 
   public create() {
@@ -334,6 +379,11 @@ export class SchoolScene extends Phaser.Scene {
       const img = this.add.image(px, py, p.key).setOrigin(0.5, 0.5);
       img.setDepth(py);
 
+      const art = SchoolScene.ART_FOR[p.key];
+      if (art && this.textures.exists(art)) {
+        this.applyArtProp(img, art);
+      }
+
       if (p.interactId) {
         if (
           p.interactId === 'obj_rak_tulis' ||
@@ -479,6 +529,8 @@ export class SchoolScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(900);
 
+    this.createAtmosphere();
+
     // Camera follow
     this.cameras.main.startFollow(this.player, true, 0.14, 0.14);
     this.cameras.main.setRoundPixels(true);
@@ -489,6 +541,7 @@ export class SchoolScene extends Phaser.Scene {
       if (this.ambientOverlay) {
         this.ambientOverlay.setSize(gameSize.width + 40, gameSize.height + 40);
       }
+      this.fitAtmosphere(gameSize.width, gameSize.height);
       this.applyResponsiveZoom(gameSize.width, gameSize.height);
     });
   }
@@ -852,14 +905,82 @@ export class SchoolScene extends Phaser.Scene {
   }
 
   private updateShelfTextures(stock: ShelfStock) {
-    const pick = (val: number) =>
-      val >= 65 ? 'prop_shelf_full' : val >= 25 ? 'prop_shelf_half' : 'prop_shelf_empty';
-    this.shelfSprites.obj_rak_tulis?.setTexture(pick(stock.alatTulis));
-    this.shelfSprites.obj_rak_snack?.setTexture(pick(stock.snack));
-    this.shelfSprites.obj_rak_atribut?.setTexture(pick(stock.atribut));
+    // Thresholds are a SHARE of capacity, not raw units. The rak upgrade
+    // raises a shelf from 100 to as much as 200, so a fixed `>= 65` would
+    // have drawn a third-full shelf as a full one.
+    const capacity = Math.max(1, this.bridge.shelfCapacity ?? 100);
+    const pick = (val: number) => {
+      const share = val / capacity;
+      if (share >= 0.6) return 'shelf_full';
+      if (share >= 0.22) return 'shelf_half';
+      return 'shelf_empty';
+    };
+    const set = (
+      img: Phaser.GameObjects.Image | undefined,
+      state: string
+    ) => {
+      if (!img) return;
+      const art = `art_${state}`;
+      if (this.textures.exists(art)) {
+        this.applyArtProp(img, art);
+      } else {
+        img.setTexture(`prop_${state}`);
+      }
+    };
+    set(this.shelfSprites.obj_rak_tulis, pick(stock.alatTulis));
+    set(this.shelfSprites.obj_rak_snack, pick(stock.snack));
+    set(this.shelfSprites.obj_rak_atribut, pick(stock.atribut));
+  }
+
+  /**
+   * Slow motes so the air is not perfectly still, thicker when the sun is
+   * low. The vignette is a CSS layer over the canvas instead of a Phaser
+   * object: anything with setScrollFactor(0) is still scaled by the camera
+   * zoom, which pushed its dark edge off-screen entirely.
+   */
+  private createAtmosphere() {
+    const MOTE = 'fx_mote';
+    if (!this.textures.exists(MOTE)) {
+      const g = this.add.graphics();
+      g.fillStyle(0xffffff, 0.9);
+      g.fillCircle(3, 3, 3);
+      g.generateTexture(MOTE, 6, 6);
+      g.destroy();
+    }
+
+    this.motes = this.add.particles(0, 0, MOTE, {
+      x: { min: 0, max: 900 },
+      y: { min: 0, max: 600 },
+      lifespan: 9000,
+      speedX: { min: -7, max: 7 },
+      speedY: { min: -10, max: -3 },
+      scale: { min: 0.22, max: 0.6 },
+      alpha: { start: 0.9, end: 0 },
+      frequency: 280,
+      quantity: 1,
+      blendMode: 'ADD',
+    });
+    this.motes.setScrollFactor(0).setDepth(899);
+
+    this.fitAtmosphere(this.scale.width, this.scale.height);
+  }
+
+  private fitAtmosphere(_width: number, _height: number) {
+    // Motes spawn across a fixed area wider than any viewport we support;
+    // the ones that land off-screen simply are not drawn, which keeps the
+    // resize path free of emitter surgery.
+    this.motes?.setPosition(0, 0);
+  }
+
+  private updateAtmosphere(phase: TimePhase) {
+    // Low sun means a heavier frame and more visible dust in the light.
+    const moteAlpha = phase === 'SIANG' ? 0.14 : 0.3;
+    // Emitter-level alpha, so the per-particle fade in the config is kept.
+    this.motes?.setAlpha(moteAlpha);
   }
 
   private updateAmbientLighting(phase: TimePhase, immediate: boolean) {
+    this.updateAtmosphere(phase);
     if (!this.ambientOverlay) return;
     let color = 0xffffff;
     let alpha = 0;

@@ -1,4 +1,5 @@
-import { EndingTier } from '../types/game';
+import { EndingTier, KoperasiUpgrades } from '../types/game';
+import { investedValue } from './upgrades';
 
 /**
  * Just the fields the ending grade reads. GameSaveState satisfies this
@@ -9,6 +10,16 @@ export interface EndingInputs {
   cash: number;
   numeracyPoints: number;
   challengesSolved: number;
+  upgrades: KoperasiUpgrades;
+}
+
+/**
+ * What the co-op is worth: the till plus everything sunk into its fittings.
+ * Grading on the till alone would push the player away from the upgrade shop,
+ * punishing them for using the system this all exists for.
+ */
+export function koperasiValue(save: EndingInputs): number {
+  return save.cash + investedValue(save.upgrades);
 }
 
 export type NumeracyGrade = 'kuat' | 'cukup' | 'lemah';
@@ -55,7 +66,7 @@ function tierFromNumeracy(grade: NumeracyGrade): EndingTier {
  * the game is teaching.
  */
 export function getEndingTier(save: EndingInputs): EndingTier {
-  const byCash = tierFromCash(save.cash);
+  const byCash = tierFromCash(koperasiValue(save));
   const byNumeracy = tierFromNumeracy(
     getNumeracyGrade(numeracyAverage(save))
   );

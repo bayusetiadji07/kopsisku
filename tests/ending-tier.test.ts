@@ -8,13 +8,20 @@ import { describe, expect, it } from 'vitest';
 import {
   getEndingTier,
   getNumeracyGrade,
+  koperasiValue,
   numeracyAverage,
 } from '../src/utils/endingTier';
 
-const save = (cash: number, numeracyPoints: number, challengesSolved: number) => ({
+const save = (
+  cash: number,
+  numeracyPoints: number,
+  challengesSolved: number,
+  upgrades = { rak: 0, kulkas: 0, etalase: 0, gudang: 0 }
+) => ({
   cash,
   numeracyPoints,
   challengesSolved,
+  upgrades,
 });
 
 describe('numeracyAverage', () => {
@@ -65,6 +72,28 @@ describe('getEndingTier', () => {
     expect(getEndingTier(save(319999, 600, 6))).toBe('cukup');
     expect(getEndingTier(save(220000, 600, 6))).toBe('cukup');
     expect(getEndingTier(save(219999, 600, 6))).toBe('pas_pasan');
+  });
+
+  // Upgrades cost cash. Without counting what was spent, buying them would
+  // drag the player toward a worse ending -- punishing them for using the
+  // system the upgrades exist for.
+  it('counts money sunk into upgrades as part of the co-op worth', () => {
+    const bare = save(320000, 600, 6);
+    expect(getEndingTier(bare)).toBe('baik');
+
+    // same player, who spent 130000 of that till on two rak levels
+    const invested = save(190000, 600, 6, {
+      rak: 2,
+      kulkas: 0,
+      etalase: 0,
+      gudang: 0,
+    });
+    expect(koperasiValue(invested)).toBe(320000);
+    expect(getEndingTier(invested)).toBe('baik');
+  });
+
+  it('does not credit upgrades that were never bought', () => {
+    expect(koperasiValue(save(100, 600, 6))).toBe(100);
   });
 
   it('never exceeds either axis on its own', () => {

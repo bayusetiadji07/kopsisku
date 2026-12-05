@@ -185,6 +185,14 @@ export interface PlayerProfile {
   gender: PlayerGender;
 }
 
+/** Levels 0..3 per track. See src/utils/upgrades.ts for what each one buys. */
+export interface KoperasiUpgrades {
+  rak: number;
+  kulkas: number;
+  etalase: number;
+  gudang: number;
+}
+
 export interface GameSaveState {
   profile: PlayerProfile;
   currentMap: MapId;
@@ -200,6 +208,7 @@ export interface GameSaveState {
   day: number;
   timeMinutes: number;
   stock: ShelfStock;
+  upgrades: KoperasiUpgrades;
   pricesSet: boolean;
   challengesSolved: number;
   soundEnabled: boolean;

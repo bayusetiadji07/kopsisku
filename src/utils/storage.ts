@@ -1,3 +1,4 @@
+import { normaliseUpgrades } from './upgrades';
 import { CategoryStatsMap, GameSaveState, NumeracyCategory } from '../types/game';
 
 const STORAGE_KEY = 'koperasi_juara_save_v2';
@@ -37,6 +38,8 @@ export function loadSaveState(uid?: string | null): GameSaveState | null {
       bgmVolume: typeof parsed.bgmVolume === 'number' ? parsed.bgmVolume : 0.6,
       queueTimerEnabled: parsed.queueTimerEnabled ?? true,
       pendingDeliveryBoxes: parsed.pendingDeliveryBoxes ?? false,
+      // Saves written before the upgrade shop existed have no `upgrades`.
+      upgrades: normaliseUpgrades(parsed.upgrades),
     };
   } catch {
     return null;

@@ -116,6 +116,7 @@ function gameSave(uid: string, stamp: unknown): Overrides {
     day: 1,
     timeMinutes: 450,
     stock: { alatTulis: 0, snack: 0, atribut: 0 },
+    upgrades: { rak: 0, kulkas: 0, etalase: 0, gudang: 0 },
     pricesSet: false,
     challengesSolved: 0,
     soundEnabled: true,

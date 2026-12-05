@@ -28,6 +28,7 @@ import { EndingScreenModal } from './components/EndingScreenModal';
 import { GameHUD } from './components/GameHUD';
 import { PauseMenuModal } from './components/PauseMenuModal';
 import { QuestLogModal } from './components/QuestLogModal';
+import { UpgradeShopModal } from './components/UpgradeShopModal';
 import { TitleScreen } from './components/TitleScreen';
 import { VirtualControls } from './components/VirtualControls';
 import {
@@ -57,7 +58,19 @@ import {
   generatePapanHargaChallenge,
   generateRandomEventChallenge,
 } from './utils/numeracyEngine';
-import { applyCashierSale, saleEarnings } from './utils/shopStock';
+import {
+  applyCashierSale,
+  restockShelves,
+  saleEarnings,
+} from './utils/shopStock';
+import {
+  UpgradeKey,
+  buyUpgrade,
+  earningsMultiplier,
+  restockTopUp,
+  saleDraw,
+  shelfCapacity,
+} from './utils/upgrades';
 import { soundFX } from './utils/sound';
 import {
   clearSaveState,
@@ -115,6 +128,7 @@ export default function App() {
   const [pendingEndingAfterCutscene, setPendingEndingAfterCutscene] =
     useState(false);
   const [endingModalOpen, setEndingModalOpen] = useState(false);
+  const [upgradeShopOpen, setUpgradeShopOpen] = useState(false);
 
   const [activeChallenge, setActiveChallenge] = useState<{
     data: ChallengeData;
@@ -437,6 +451,7 @@ export default function App() {
       activeChallenge ||
       priceBoardTransitioning ||
       questLogOpen ||
+      upgradeShopOpen ||
       menuOpen ||
       activeCutscene ||
       endingModalOpen
@@ -733,6 +748,16 @@ export default function App() {
     }
   };
 
+  const handleBuyUpgrade = (key: UpgradeKey) => {
+    setSave((prev) => {
+      if (!prev) return prev;
+      const result = buyUpgrade(prev.cash, prev.upgrades, key);
+      if (!result.ok) return prev;
+      soundFX.playSuccess();
+      return { ...prev, cash: result.cash, upgrades: result.upgrades };
+    });
+  };
+
   const handleWrongAttempt = (challenge: ChallengeData) => {
     if (!save) return;
     if (challenge.stationKind === 'kasir') {
@@ -794,18 +819,27 @@ export default function App() {
       // already empty costs the takings rather than the sale itself, so the
       // story can never be blocked by the state of the stock -- and the
       // grosir challenge that refills it is repeatable at will.
+      const capacity = shelfCapacity(prev.upgrades);
+
       if (data.stationKind === 'kasir') {
-        const sale = applyCashierSale(prev.stock);
+        const sale = applyCashierSale(
+          prev.stock,
+          saleDraw(prev.upgrades),
+          capacity
+        );
         nextStock = sale.stock;
-        earned = saleEarnings(data.cashDeltaCorrect, sale.earningsFactor);
+        earned = saleEarnings(
+          data.cashDeltaCorrect * earningsMultiplier(prev.upgrades),
+          sale.earningsFactor
+        );
       }
 
       if (data.triggersDeliveryBox) {
-        nextStock = {
-          alatTulis: Math.min(100, Math.max(85, nextStock.alatTulis + 35)),
-          snack: Math.min(100, Math.max(80, nextStock.snack + 35)),
-          atribut: Math.min(100, Math.max(75, nextStock.atribut + 30)),
-        };
+        nextStock = restockShelves(
+          nextStock,
+          restockTopUp(prev.upgrades),
+          capacity
+        );
         if (prev.currentMap === 'wholesale') {
           nextPendingBoxes = true;
         }
@@ -933,6 +967,7 @@ export default function App() {
       playerName: save.profile.name,
       timePhase,
       stock: save.stock,
+      shelfCapacity: shelfCapacity(save.upgrades),
       satisfaction: save.satisfaction,
       activeTargetId: activeStep?.targetId ?? null,
       activeTargetMap: activeStep?.targetMap ?? null,
@@ -994,6 +1029,21 @@ export default function App() {
         onDeliveryAnimPlayed={handleDeliveryAnimPlayed}
       />
 
+      {/* Cinematic vignette. A CSS layer rather than a Phaser object: inside
+          the scene even setScrollFactor(0) is scaled by the camera zoom, which
+          pushed the dark edge clean off the viewport. Here it always frames
+          exactly the visible canvas, and it deepens as the sun drops. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-700"
+        style={{
+          opacity:
+            timePhase === 'PULANG' ? 0.85 : timePhase === 'PAGI' ? 0.6 : 0.42,
+          background:
+            'radial-gradient(ellipse at 50% 48%, rgba(28,20,17,0) 42%, rgba(28,20,17,0.28) 72%, rgba(28,20,17,0.62) 100%)',
+        }}
+      />
+
       <GameHUD
         day={save.day}
         timeMinutes={save.timeMinutes}
@@ -1002,6 +1052,7 @@ export default function App() {
         satisfaction={save.satisfaction}
         numeracyPoints={save.numeracyPoints}
         stock={save.stock}
+        shelfCapacity={shelfCapacity(save.upgrades)}
         chapter={save.chapter}
         currentMap={save.currentMap}
         activeStep={activeStep}
@@ -1013,6 +1064,7 @@ export default function App() {
         isCompactHeight={isCompactHeight}
         isFullscreen={isFullscreen}
         onOpenQuestLog={() => setQuestLogOpen(true)}
+        onOpenUpgradeShop={() => setUpgradeShopOpen(true)}
         onOpenMenu={() => setMenuOpen(true)}
         onToggleSound={() => {
           const nextEnabled = !save.soundEnabled;
@@ -1108,6 +1160,14 @@ export default function App() {
         displayDevice={displayDevice}
         onFreeRoam={() => setEndingModalOpen(false)}
         onRestart={handleResetGame}
+      />
+
+      <UpgradeShopModal
+        open={upgradeShopOpen}
+        save={save}
+        displayDevice={displayDevice}
+        onBuy={handleBuyUpgrade}
+        onClose={() => setUpgradeShopOpen(false)}
       />
 
       {/* Quest Log & Rekap CSV */}
