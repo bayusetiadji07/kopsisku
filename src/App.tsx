@@ -982,6 +982,7 @@ export default function App() {
       displayDevice,
       playerName: save.profile.name,
       timePhase,
+      day: save.day,
       stock: save.stock,
       shelfCapacity: shelfCapacity(save.upgrades),
       satisfaction: save.satisfaction,

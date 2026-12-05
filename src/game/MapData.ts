@@ -228,6 +228,12 @@ export const SCHOOL_MAP: WorldMapConfig = {
       col: 16.8,
       row: 4.7,
       interactId: 'npc_sari',
+      // Short beat behind the counter. She kept her post all game before
+      // this, which read as scenery rather than a shop assistant.
+      patrol: [
+        { col: 16.8, row: 4.7 },
+        { col: 15.6, row: 4.7 },
+      ],
     },
     {
       id: 'dimas',
@@ -236,6 +242,12 @@ export const SCHOOL_MAP: WorldMapConfig = {
       col: 13.5,
       row: 15.5,
       interactId: 'npc_dimas',
+      // OSIS on duty walks the yard rather than standing in one spot.
+      patrol: [
+        { col: 13.5, row: 15.5 },
+        { col: 13.5, row: 17.8 },
+        { col: 15.2, row: 17.8 },
+      ],
     },
     {
       id: 'siswa_1',
