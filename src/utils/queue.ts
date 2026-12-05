@@ -19,8 +19,11 @@ export const WALKOUT_SATISFACTION_COST = 0.3;
 /** How long a customer who walked out stays away. */
 export const WALKOUT_COOLDOWN = 14;
 
-/** How long a served customer stays away before shopping again. */
-export const SERVED_COOLDOWN = 3.5;
+/**
+ * How long a served customer stays away before shopping again. It was 3.5,
+ * which put them back in the line almost before the coin animation ended.
+ */
+export const SERVED_COOLDOWN = 15;
 
 /** The floor and ceiling the save allows for satisfaction. */
 export const MIN_SATISFACTION = 1;
@@ -44,4 +47,38 @@ export function satisfactionAfterWalkout(current: number): number {
     MIN_SATISFACTION,
     Math.min(MAX_SATISFACTION, current - WALKOUT_SATISFACTION_COST)
   );
+}
+
+/**
+ * Where everyone stands after the customer at `leavingIndex` steps away
+ * from the counter, served or fed up.
+ *
+ * Positions used to be fixed for the whole game: a pupil was handed a
+ * queueIndex when the map loaded and kept it forever, so the line never
+ * moved. Serving the front of the queue instead shrank the queue's
+ * capacity by one, which quietly dropped whoever happened to hold the
+ * HIGHEST index -- you served Riko and Maya went home.
+ *
+ * Now the line behaves like a line: everyone behind the leaver steps
+ * forward one place, and the leaver goes to the back, which is where
+ * they rejoin once their cooldown ends.
+ *
+ * `indices` holds each member's current position; -1 means not queueing,
+ * and those are left alone. The return value is positions in the same
+ * order as the input.
+ */
+export function positionsAfterLeaving(
+  indices: number[],
+  leavingIndex: number
+): number[] {
+  const queueing = indices.filter((i) => i >= 0);
+  if (queueing.length === 0 || leavingIndex < 0) return [...indices];
+  const back = Math.max(...queueing);
+
+  return indices.map((idx) => {
+    if (idx < 0) return idx;
+    if (idx === leavingIndex) return back;
+    if (idx > leavingIndex) return idx - 1;
+    return idx;
+  });
 }
