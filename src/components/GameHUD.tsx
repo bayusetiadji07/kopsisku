@@ -23,6 +23,7 @@ import { formatRupiah } from '../utils/storage';
 import {
   SHELF_LABELS,
   lowShelves,
+  satisfactionMultiplier,
   stockPercent,
 } from '../utils/shopStock';
 
@@ -137,7 +138,7 @@ export function GameHUD({
           </span>
           <span
             className="font-mono-num font-bold text-[#B45309] inline-flex items-center gap-1 whitespace-nowrap"
-            title="Bintang Kepuasan Siswa"
+            title={`Bintang Kepuasan Siswa - pembeli yang puas belanja lebih banyak (pendapatan x${satisfactionMultiplier(satisfaction).toFixed(2)})`}
           >
             <Star
               className={`${

@@ -10,6 +10,12 @@ import {
   X,
 } from 'lucide-react';
 import { ChallengeData, NumeracyCategory, ResolvedDevice } from '../types/game';
+import {
+  MAX_HINT_LEVEL,
+  hintLevelAfterRequest,
+  hintLevelAfterWrongAnswer,
+  nextRequestRevealsAnswer,
+} from '../utils/hints';
 import { soundFX } from '../utils/sound';
 import { formatRupiah, parseNumericInput } from '../utils/storage';
 import { CharacterPortrait } from './CharacterPortrait';
@@ -97,9 +103,9 @@ export function ChallengePanel({
     : 100;
 
   const handleRequestHint = () => {
-    if (hintLevel < 3) {
+    if (hintLevel < MAX_HINT_LEVEL) {
       soundFX.playBlip(480, 0.05, 0.04);
-      setHintLevel((h) => Math.min(3, h + 1) as 0 | 1 | 2 | 3);
+      setHintLevel((h) => hintLevelAfterRequest(h));
     }
   };
 
@@ -162,7 +168,7 @@ export function ChallengePanel({
         'Pilihanmu sudah tepat! Sekarang periksa kembali hitungan angkanya menggunakan petunjuk Bu Rahma.';
     }
 
-    setHintLevel((h) => (h < 3 ? ((h + 1) as 0 | 1 | 2 | 3) : 3));
+    setHintLevel((h) => hintLevelAfterWrongAnswer(h));
     setFeedback({
       ok: false,
       message: specificMsg,
@@ -756,7 +762,7 @@ export function ChallengePanel({
 
         {/* Footer Actions */}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          {!feedback?.ok && hintLevel < 3 ? (
+          {!feedback?.ok && hintLevel < MAX_HINT_LEVEL ? (
             <button
               type="button"
               onClick={handleRequestHint}
@@ -764,7 +770,9 @@ export function ChallengePanel({
             >
               <Lightbulb className="w-4 h-4" />
               <span>
-                Petunjuk Bu Rahma ({hintLevel}/3 · Mengurangi Poin)
+                {nextRequestRevealsAnswer(hintLevel)
+                  ? 'Lihat Pembahasan Lengkap (jawaban terlihat · poin turun)'
+                  : `Petunjuk Bu Rahma (${hintLevel}/3 · Mengurangi Poin)`}
               </span>
             </button>
           ) : (

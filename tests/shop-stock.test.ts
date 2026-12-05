@@ -7,12 +7,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  NEUTRAL_SATISFACTION,
   SALE_DRAW,
   SHELF_KEYS,
   applyCashierSale,
   averageStock,
   lowShelves,
   saleEarnings,
+  satisfactionMultiplier,
 } from '../src/utils/shopStock';
 
 const shelves = (alatTulis: number, snack: number, atribut: number) => ({
@@ -82,5 +84,33 @@ describe('shelf reporting', () => {
 
   it('averages the three shelves', () => {
     expect(averageStock(shelves(30, 60, 90))).toBe(60);
+  });
+});
+
+describe('satisfactionMultiplier', () => {
+  it('is neutral at three stars', () => {
+    expect(satisfactionMultiplier(NEUTRAL_SATISFACTION)).toBe(1);
+  });
+
+  it('rewards a happy shop and punishes an unhappy one', () => {
+    expect(satisfactionMultiplier(5)).toBeGreaterThan(1);
+    expect(satisfactionMultiplier(1)).toBeLessThan(1);
+  });
+
+  it('rises with every star', () => {
+    const steps = [1, 2, 3, 4, 5].map(satisfactionMultiplier);
+    for (let i = 1; i < steps.length; i++) {
+      expect(steps[i]).toBeGreaterThan(steps[i - 1]);
+    }
+  });
+
+  it('clamps outside the 1..5 the save allows', () => {
+    expect(satisfactionMultiplier(-20)).toBe(satisfactionMultiplier(1));
+    expect(satisfactionMultiplier(99)).toBe(satisfactionMultiplier(5));
+  });
+
+  it('stays within a band that cannot swamp the other multipliers', () => {
+    expect(satisfactionMultiplier(5)).toBeLessThanOrEqual(1.2);
+    expect(satisfactionMultiplier(1)).toBeGreaterThanOrEqual(0.8);
   });
 });
