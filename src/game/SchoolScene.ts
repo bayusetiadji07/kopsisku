@@ -96,6 +96,7 @@ export class SchoolScene extends Phaser.Scene {
   private questBangBaseY = 0;
   private compassArrow!: Phaser.GameObjects.Image;
   private ambientOverlay!: Phaser.GameObjects.Rectangle;
+  private motes?: Phaser.GameObjects.Particles.ParticleEmitter;
 
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private keys!: {
@@ -479,6 +480,8 @@ export class SchoolScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(900);
 
+    this.createAtmosphere();
+
     // Camera follow
     this.cameras.main.startFollow(this.player, true, 0.14, 0.14);
     this.cameras.main.setRoundPixels(true);
@@ -489,6 +492,7 @@ export class SchoolScene extends Phaser.Scene {
       if (this.ambientOverlay) {
         this.ambientOverlay.setSize(gameSize.width + 40, gameSize.height + 40);
       }
+      this.fitAtmosphere(gameSize.width, gameSize.height);
       this.applyResponsiveZoom(gameSize.width, gameSize.height);
     });
   }
@@ -859,7 +863,55 @@ export class SchoolScene extends Phaser.Scene {
     this.shelfSprites.obj_rak_atribut?.setTexture(pick(stock.atribut));
   }
 
+  /**
+   * Slow motes so the air is not perfectly still, thicker when the sun is
+   * low. The vignette is a CSS layer over the canvas instead of a Phaser
+   * object: anything with setScrollFactor(0) is still scaled by the camera
+   * zoom, which pushed its dark edge off-screen entirely.
+   */
+  private createAtmosphere() {
+    const MOTE = 'fx_mote';
+    if (!this.textures.exists(MOTE)) {
+      const g = this.add.graphics();
+      g.fillStyle(0xffffff, 0.9);
+      g.fillCircle(3, 3, 3);
+      g.generateTexture(MOTE, 6, 6);
+      g.destroy();
+    }
+
+    this.motes = this.add.particles(0, 0, MOTE, {
+      x: { min: 0, max: 900 },
+      y: { min: 0, max: 600 },
+      lifespan: 9000,
+      speedX: { min: -7, max: 7 },
+      speedY: { min: -10, max: -3 },
+      scale: { min: 0.22, max: 0.6 },
+      alpha: { start: 0.9, end: 0 },
+      frequency: 280,
+      quantity: 1,
+      blendMode: 'ADD',
+    });
+    this.motes.setScrollFactor(0).setDepth(899);
+
+    this.fitAtmosphere(this.scale.width, this.scale.height);
+  }
+
+  private fitAtmosphere(_width: number, _height: number) {
+    // Motes spawn across a fixed area wider than any viewport we support;
+    // the ones that land off-screen simply are not drawn, which keeps the
+    // resize path free of emitter surgery.
+    this.motes?.setPosition(0, 0);
+  }
+
+  private updateAtmosphere(phase: TimePhase) {
+    // Low sun means a heavier frame and more visible dust in the light.
+    const moteAlpha = phase === 'SIANG' ? 0.14 : 0.3;
+    // Emitter-level alpha, so the per-particle fade in the config is kept.
+    this.motes?.setAlpha(moteAlpha);
+  }
+
   private updateAmbientLighting(phase: TimePhase, immediate: boolean) {
+    this.updateAtmosphere(phase);
     if (!this.ambientOverlay) return;
     let color = 0xffffff;
     let alpha = 0;

@@ -1028,6 +1028,21 @@ export default function App() {
         onDeliveryAnimPlayed={handleDeliveryAnimPlayed}
       />
 
+      {/* Cinematic vignette. A CSS layer rather than a Phaser object: inside
+          the scene even setScrollFactor(0) is scaled by the camera zoom, which
+          pushed the dark edge clean off the viewport. Here it always frames
+          exactly the visible canvas, and it deepens as the sun drops. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-700"
+        style={{
+          opacity:
+            timePhase === 'PULANG' ? 0.85 : timePhase === 'PAGI' ? 0.6 : 0.42,
+          background:
+            'radial-gradient(ellipse at 50% 48%, rgba(28,20,17,0) 42%, rgba(28,20,17,0.28) 72%, rgba(28,20,17,0.62) 100%)',
+        }}
+      />
+
       <GameHUD
         day={save.day}
         timeMinutes={save.timeMinutes}
