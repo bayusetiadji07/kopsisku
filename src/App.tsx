@@ -72,6 +72,7 @@ import {
   saleDraw,
   shelfCapacity,
 } from './utils/upgrades';
+import { satisfactionAfterWalkout } from './utils/queue';
 import { soundFX } from './utils/sound';
 import {
   clearSaveState,
@@ -749,6 +750,18 @@ export default function App() {
     }
   };
 
+  const handleCustomerWalkout = useCallback(() => {
+    // An abandoned customer costs the co-op its reputation, and reputation
+    // multiplies the takings -- so ignoring the counter during break now
+    // reaches the till and, through it, the ending.
+    soundFX.playError();
+    setSave((prev) =>
+      prev
+        ? { ...prev, satisfaction: satisfactionAfterWalkout(prev.satisfaction) }
+        : prev
+    );
+  }, []);
+
   const handleBuyUpgrade = (key: UpgradeKey) => {
     setSave((prev) => {
       if (!prev) return prev;
@@ -1030,6 +1043,7 @@ export default function App() {
         onInteract={handleInteract}
         onPlayerMove={handlePlayerMove}
         onDeliveryAnimPlayed={handleDeliveryAnimPlayed}
+        onCustomerWalkout={handleCustomerWalkout}
       />
 
       {/* Cinematic vignette. A CSS layer rather than a Phaser object: inside

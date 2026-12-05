@@ -11,6 +11,7 @@ interface PhaserGameCanvasProps {
   onInteract: (id: InteractableType) => void;
   onPlayerMove: (x: number, y: number) => void;
   onDeliveryAnimPlayed: () => void;
+  onCustomerWalkout: () => void;
 }
 
 export function PhaserGameCanvas({
@@ -21,6 +22,7 @@ export function PhaserGameCanvas({
   onInteract,
   onPlayerMove,
   onDeliveryAnimPlayed,
+  onCustomerWalkout,
 }: PhaserGameCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<SchoolScene | null>(null);
@@ -31,6 +33,7 @@ export function PhaserGameCanvas({
     onInteract,
     onPlayerMove,
     onDeliveryAnimPlayed,
+    onCustomerWalkout,
   });
 
   useEffect(() => {
@@ -39,8 +42,15 @@ export function PhaserGameCanvas({
       onInteract,
       onPlayerMove,
       onDeliveryAnimPlayed,
+      onCustomerWalkout,
     };
-  }, [onNearestChange, onInteract, onPlayerMove, onDeliveryAnimPlayed]);
+  }, [
+    onNearestChange,
+    onInteract,
+    onPlayerMove,
+    onDeliveryAnimPlayed,
+    onCustomerWalkout,
+  ]);
 
   // Mount Phaser once
   useEffect(() => {
@@ -89,6 +99,7 @@ export function PhaserGameCanvas({
           callbacksRef.current.onPlayerMove?.(x, y),
         onDeliveryAnimPlayed: () =>
           callbacksRef.current.onDeliveryAnimPlayed?.(),
+        onCustomerWalkout: () => callbacksRef.current.onCustomerWalkout?.(),
       },
     });
 

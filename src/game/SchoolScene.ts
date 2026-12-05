@@ -6,6 +6,11 @@ import {
   WorldMapConfig,
 } from './MapData';
 import {
+  SERVED_COOLDOWN,
+  WALKOUT_COOLDOWN,
+  hasGivenUp,
+} from '../utils/queue';
+import {
   generateAllWorldTextures,
   generatePlayerSprites,
 } from './ProceduralSprites';
@@ -50,6 +55,8 @@ export interface SceneCallbacks {
   onInteract: (id: InteractableType) => void;
   onPlayerMove?: (x: number, y: number) => void;
   onDeliveryAnimPlayed?: () => void;
+  /** A customer ran out of patience and left the counter unserved. */
+  onCustomerWalkout?: () => void;
 }
 
 const SHOPPING_BUBBLES = [
@@ -74,7 +81,8 @@ interface ActiveNpc {
   queueStage: 'outside' | 'door' | 'inside_door' | 'slot';
   queueWaitSeconds: number;
   queueMood: QueueMood | null;
-  leavingHappyTimer: number;
+  /** Seconds before this customer will shop again, served or fed up. */
+  awayTimer: number;
 }
 
 export class SchoolScene extends Phaser.Scene {
@@ -498,7 +506,7 @@ export class SchoolScene extends Phaser.Scene {
         queueStage: 'outside',
         queueWaitSeconds: 0,
         queueMood: null,
-        leavingHappyTimer: 0,
+        awayTimer: 0,
       });
     }
 
@@ -789,7 +797,7 @@ export class SchoolScene extends Phaser.Scene {
       });
 
       if (queuedFront) {
-        queuedFront.leavingHappyTimer = 3.5;
+        queuedFront.awayTimer = SERVED_COOLDOWN;
         queuedFront.queueWaitSeconds = 0;
         queuedFront.queueMood = 'happy';
         this.activeQueueCap = Math.max(2, this.activeQueueCap - 1);
@@ -1171,6 +1179,16 @@ export class SchoolScene extends Phaser.Scene {
     this.playerLabel.setPosition(this.player.x, this.player.y - 34);
   }
 
+  /** Clear a customer off the counter and keep them away for a while. */
+  private sendCustomerHome(npc: ActiveNpc, cooldown: number) {
+    npc.awayTimer = cooldown;
+    npc.queueWaitSeconds = 0;
+    npc.queueMood = null;
+    npc.queueStage = 'outside';
+    npc.bubble?.setVisible(false);
+    npc.statusIcon?.setVisible(false);
+  }
+
   private resolveQueueMood(npc: ActiveNpc): QueueMood {
     const sat = this.bridge.satisfaction ?? 4.0;
     if (sat < 2.8 || npc.queueWaitSeconds >= 20) {
@@ -1194,15 +1212,15 @@ export class SchoolScene extends Phaser.Scene {
     const doorIn = { x: 18.5 * TILE_SIZE, y: 8.2 * TILE_SIZE };
 
     for (const npc of this.npcs) {
-      if (npc.leavingHappyTimer > 0) {
-        npc.leavingHappyTimer = Math.max(0, npc.leavingHappyTimer - dt);
+      if (npc.awayTimer > 0) {
+        npc.awayTimer = Math.max(0, npc.awayTimer - dt);
       }
 
       const wantsQueue =
         isBreak &&
         npc.queueIndex >= 0 &&
         npc.queueIndex < this.activeQueueCap &&
-        npc.leavingHappyTimer <= 0 &&
+        npc.awayTimer <= 0 &&
         Boolean(this.mapConfig.queueSlots[npc.queueIndex]);
 
       if (wantsQueue) {
@@ -1222,6 +1240,16 @@ export class SchoolScene extends Phaser.Scene {
             if (!this.bridge.paused && this.bridge.queueTimerEnabled) {
               npc.queueWaitSeconds = Math.min(40, npc.queueWaitSeconds + dt);
             }
+
+            // Out of patience: the customer leaves unserved. Until this
+            // existed, an impatient mood was only an icon shaking faster --
+            // nothing read it, so ignoring the queue cost the player nothing.
+            if (hasGivenUp(npc.queueWaitSeconds)) {
+              this.sendCustomerHome(npc, WALKOUT_COOLDOWN);
+              this.callbacks.onCustomerWalkout?.();
+              continue;
+            }
+
             const mood = this.resolveQueueMood(npc);
             npc.queueMood = mood;
 
@@ -1257,7 +1285,7 @@ export class SchoolScene extends Phaser.Scene {
       } else {
         if (npc.bubble) npc.bubble.setVisible(false);
         if (npc.statusIcon) {
-          if (npc.leavingHappyTimer > 0) {
+          if (npc.awayTimer > 0) {
             npc.statusIcon
               .setTexture('icon_queue_happy')
               .setPosition(
@@ -1395,7 +1423,7 @@ export class SchoolScene extends Phaser.Scene {
           if (
             npc.queueIndex >= 0 &&
             npc.queueStage === 'slot' &&
-            npc.leavingHappyTimer <= 0
+            npc.awayTimer <= 0
           ) {
             const dNpc = Phaser.Math.Distance.Between(
               this.player.x,
@@ -1419,7 +1447,7 @@ export class SchoolScene extends Phaser.Scene {
           (n) =>
             n.queueIndex >= 0 &&
             n.queueStage === 'slot' &&
-            n.leavingHappyTimer <= 0
+            n.awayTimer <= 0
         )
         .sort((a, b) => a.queueIndex - b.queueIndex)[0];
       if (waitingFront) {
