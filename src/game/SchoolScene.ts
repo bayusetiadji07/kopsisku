@@ -31,6 +31,7 @@ export interface SceneBridgeState {
   playerName: string;
   timePhase: TimePhase;
   stock: ShelfStock;
+  shelfCapacity: number;
   satisfaction: number;
   activeTargetId: InteractableType | null;
   activeTargetMap: MapId | null;
@@ -141,6 +142,49 @@ export class SchoolScene extends Phaser.Scene {
     this.lastDeliverySeq = data.bridge.deliveryAnimSeq;
     this.lastCoinBurstSeq = data.bridge.coinBurstSeq;
     this.lastPriceBoardSeq = data.bridge.priceBoardOpenSeq;
+  }
+
+  /**
+   * Painted props, loaded under their own keys so they never collide with the
+   * procedural textures of the same name. Each carries the on-screen size it
+   * should take: the source art is ~420px square while the drawn tiles it
+   * replaces were 44x32, so without this every prop would render enormous.
+   */
+  private static readonly ART_PROPS: Record<
+    string,
+    { file: string; w: number; h: number }
+  > = {
+    art_shelf_full: { file: 'shelf-full', w: 46, h: 46 },
+    art_shelf_half: { file: 'shelf-half', w: 46, h: 46 },
+    art_shelf_empty: { file: 'shelf-empty', w: 46, h: 46 },
+    art_tree: { file: 'tree', w: 56, h: 58 },
+    art_bench: { file: 'bench', w: 50, h: 36 },
+    art_kasir: { file: 'kasir', w: 66, h: 52 },
+  };
+
+  /** Which procedural key each painted prop stands in for. */
+  private static readonly ART_FOR: Record<string, string> = {
+    prop_tree: 'art_tree',
+    prop_bench: 'art_bench',
+    prop_kasir: 'art_kasir',
+    prop_shelf_full: 'art_shelf_full',
+    prop_shelf_half: 'art_shelf_half',
+    prop_shelf_empty: 'art_shelf_empty',
+  };
+
+  public preload() {
+    for (const [key, spec] of Object.entries(SchoolScene.ART_PROPS)) {
+      if (!this.textures.exists(key)) {
+        this.load.image(key, `/assets/props/${spec.file}.webp`);
+      }
+    }
+  }
+
+  private applyArtProp(img: Phaser.GameObjects.Image, key: string) {
+    const spec = SchoolScene.ART_PROPS[key];
+    if (!spec) return;
+    img.setTexture(key);
+    img.setDisplaySize(spec.w, spec.h);
   }
 
   public create() {
@@ -334,6 +378,11 @@ export class SchoolScene extends Phaser.Scene {
       const py = p.row * TILE_SIZE;
       const img = this.add.image(px, py, p.key).setOrigin(0.5, 0.5);
       img.setDepth(py);
+
+      const art = SchoolScene.ART_FOR[p.key];
+      if (art && this.textures.exists(art)) {
+        this.applyArtProp(img, art);
+      }
 
       if (p.interactId) {
         if (
@@ -856,11 +905,31 @@ export class SchoolScene extends Phaser.Scene {
   }
 
   private updateShelfTextures(stock: ShelfStock) {
-    const pick = (val: number) =>
-      val >= 65 ? 'prop_shelf_full' : val >= 25 ? 'prop_shelf_half' : 'prop_shelf_empty';
-    this.shelfSprites.obj_rak_tulis?.setTexture(pick(stock.alatTulis));
-    this.shelfSprites.obj_rak_snack?.setTexture(pick(stock.snack));
-    this.shelfSprites.obj_rak_atribut?.setTexture(pick(stock.atribut));
+    // Thresholds are a SHARE of capacity, not raw units. The rak upgrade
+    // raises a shelf from 100 to as much as 200, so a fixed `>= 65` would
+    // have drawn a third-full shelf as a full one.
+    const capacity = Math.max(1, this.bridge.shelfCapacity ?? 100);
+    const pick = (val: number) => {
+      const share = val / capacity;
+      if (share >= 0.6) return 'shelf_full';
+      if (share >= 0.22) return 'shelf_half';
+      return 'shelf_empty';
+    };
+    const set = (
+      img: Phaser.GameObjects.Image | undefined,
+      state: string
+    ) => {
+      if (!img) return;
+      const art = `art_${state}`;
+      if (this.textures.exists(art)) {
+        this.applyArtProp(img, art);
+      } else {
+        img.setTexture(`prop_${state}`);
+      }
+    };
+    set(this.shelfSprites.obj_rak_tulis, pick(stock.alatTulis));
+    set(this.shelfSprites.obj_rak_snack, pick(stock.snack));
+    set(this.shelfSprites.obj_rak_atribut, pick(stock.atribut));
   }
 
   /**

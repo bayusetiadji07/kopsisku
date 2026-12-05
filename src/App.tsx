@@ -967,6 +967,7 @@ export default function App() {
       playerName: save.profile.name,
       timePhase,
       stock: save.stock,
+      shelfCapacity: shelfCapacity(save.upgrades),
       satisfaction: save.satisfaction,
       activeTargetId: activeStep?.targetId ?? null,
       activeTargetMap: activeStep?.targetMap ?? null,
