@@ -12,6 +12,11 @@ import {
   positionsAfterLeaving,
 } from '../utils/queue';
 import {
+  facingToward,
+  noticesPlayer,
+  shuffledOrder,
+} from '../utils/npcBehaviour';
+import {
   generateAllWorldTextures,
   generatePlayerSprites,
 } from './ProceduralSprites';
@@ -36,6 +41,8 @@ export interface SceneBridgeState {
   displayDevice: ResolvedDevice;
   playerName: string;
   timePhase: TimePhase;
+  /** Seeds the per-break queue shuffle, so one day replays the same. */
+  day: number;
   stock: ShelfStock;
   shelfCapacity: number;
   satisfaction: number;
@@ -625,6 +632,9 @@ export class SchoolScene extends Phaser.Scene {
     }
     if (phaseChanged) {
       this.updateAmbientLighting(next.timePhase, false);
+      if (next.timePhase === 'ISTIRAHAT') {
+        this.reshuffleQueueOrder(next.day);
+      }
     }
     if (next.cashierFeedbackSeq !== this.lastCashierSeq && next.cashierFeedbackType) {
       this.lastCashierSeq = next.cashierFeedbackSeq;
@@ -1204,6 +1214,44 @@ export class SchoolScene extends Phaser.Scene {
     npc.statusIcon?.setVisible(false);
   }
 
+  /**
+   * Hand out fresh queue positions at the start of a break. Positions were
+   * assigned once in map order and never changed, so Riko was first in line
+   * in every break of every playthrough. Seeded by the day so one break is
+   * still reproducible.
+   */
+  private reshuffleQueueOrder(day: number) {
+    const queuers = this.npcs.filter((n) => n.queueIndex >= 0);
+    const order = shuffledOrder(queuers.length, day * 31 + 7);
+    queuers.forEach((n, i) => {
+      n.queueIndex = order[i];
+      n.queueWaitSeconds = 0;
+      n.queueStage = 'outside';
+    });
+  }
+
+  /**
+   * Turn an idle NPC toward the player when they come close. Returns whether
+   * they noticed, so a patroller can linger a moment instead of walking off
+   * mid-greeting.
+   */
+  private facePlayerIfNear(npc: ActiveNpc): boolean {
+    const dist = Phaser.Math.Distance.Between(
+      npc.sprite.x,
+      npc.sprite.y,
+      this.player.x,
+      this.player.y
+    );
+    if (!noticesPlayer(dist)) return false;
+    npc.dir = facingToward(
+      npc.sprite.x,
+      npc.sprite.y,
+      this.player.x,
+      this.player.y
+    );
+    return true;
+  }
+
   private resolveQueueMood(npc: ActiveNpc): QueueMood {
     const sat = this.bridge.satisfaction ?? 4.0;
     if (sat < 2.8 || npc.queueWaitSeconds >= 20) {
@@ -1335,15 +1383,21 @@ export class SchoolScene extends Phaser.Scene {
         }
       }
 
+      // Standing still is the moment to look up. An NPC who never
+      // acknowledges the player reads as scenery, however good the art.
+      const noticed = this.facePlayerIfNear(npc);
+
       // Regular patrol NPCs
       const patrol = npc.spawn.patrol;
       if (!patrol || patrol.length === 0) {
+        npc.sprite.setTexture(`char_${npc.spawn.spriteKey}_${npc.dir}_0`);
         npc.sprite.setDepth(npc.sprite.y);
         continue;
       }
 
       if (npc.waitTimer > 0) {
-        npc.waitTimer -= dt;
+        // Noticing the player buys them a beat before they walk on.
+        npc.waitTimer -= noticed ? dt * 0.35 : dt;
         npc.sprite.setTexture(`char_${npc.spawn.spriteKey}_${npc.dir}_0`);
         continue;
       }
