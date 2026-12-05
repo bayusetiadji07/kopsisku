@@ -4,6 +4,7 @@ import {
   Maximize2,
   Menu,
   Minimize2,
+  Package,
   Star,
   Timer,
   Volume2,
@@ -14,9 +15,15 @@ import {
   MapId,
   QuestStep,
   ResolvedDevice,
+  ShelfStock,
   TimePhase,
 } from '../types/game';
 import { formatRupiah } from '../utils/storage';
+import {
+  SHELF_LABELS,
+  averageStock,
+  lowShelves,
+} from '../utils/shopStock';
 
 interface GameHUDProps {
   day: number;
@@ -25,6 +32,7 @@ interface GameHUDProps {
   cash: number;
   satisfaction: number;
   numeracyPoints: number;
+  stock: ShelfStock;
   chapter: ChapterNumber;
   currentMap: MapId;
   activeStep: QuestStep | null;
@@ -63,6 +71,7 @@ export function GameHUD({
   cash,
   satisfaction,
   numeracyPoints,
+  stock,
   chapter,
   currentMap,
   activeStep,
@@ -84,6 +93,15 @@ export function GameHUD({
     currentMap === 'school' ? 'Sekolah' : 'Toko Pak Darto';
   const isIfp = displayDevice === 'ifp';
   const isMobile = displayDevice === 'mobile';
+
+  // The shelves can now run down, so the player has to be able to see them
+  // coming: a resource that only bites after it is gone is a trap.
+  const warnShelves = lowShelves(stock);
+  const stockLow = warnShelves.length > 0;
+  const stockEmpty = warnShelves.some((key) => stock[key] <= 0);
+  const stockWarnLabel = warnShelves
+    .map((key) => SHELF_LABELS[key])
+    .join(', ');
 
   const btnSizeClass = isIfp
     ? 'min-h-[50px] min-w-[50px]'
@@ -128,6 +146,30 @@ export function GameHUD({
           </span>
           <span className="font-mono-num font-bold text-[#1E3A8A] whitespace-nowrap">
             {numeracyPoints} Poin
+          </span>
+          <span className="text-[#8C715D]" aria-hidden="true">
+            ·
+          </span>
+          <span
+            className={`font-mono-num font-bold inline-flex items-center gap-1 whitespace-nowrap ${
+              stockEmpty
+                ? 'text-[#B91C1C]'
+                : stockLow
+                ? 'text-[#C2410C]'
+                : 'text-[#4D7C0F]'
+            }`}
+            title={
+              stockEmpty
+                ? `Rak kosong: ${stockWarnLabel}. Pembeli pulang dengan tangan kosong -- belanja ke Pak Darto!`
+                : stockLow
+                ? `Stok menipis: ${stockWarnLabel}. Saatnya belanja ke Pak Darto.`
+                : 'Stok rak koperasi'
+            }
+          >
+            <Package
+              className={`${isIfp ? 'w-4 h-4' : 'w-3.5 h-3.5'} shrink-0`}
+            />
+            <span>Stok {Math.round(averageStock(stock))}%</span>
           </span>
           <span className="text-[#8C715D]" aria-hidden="true">
             ·
