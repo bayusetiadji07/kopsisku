@@ -62,6 +62,7 @@ import {
   applyCashierSale,
   restockShelves,
   saleEarnings,
+  satisfactionMultiplier,
 } from './utils/shopStock';
 import {
   UpgradeKey,
@@ -829,7 +830,9 @@ export default function App() {
         );
         nextStock = sale.stock;
         earned = saleEarnings(
-          data.cashDeltaCorrect * earningsMultiplier(prev.upgrades),
+          data.cashDeltaCorrect *
+            earningsMultiplier(prev.upgrades) *
+            satisfactionMultiplier(prev.satisfaction),
           sale.earningsFactor
         );
       }

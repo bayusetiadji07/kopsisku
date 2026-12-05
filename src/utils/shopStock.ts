@@ -115,3 +115,21 @@ export function restockShelves(
     ),
   };
 }
+
+/** Where a satisfaction score stops helping and starts hurting. */
+export const NEUTRAL_SATISFACTION = 3;
+const SATISFACTION_SWING = 0.075;
+
+/**
+ * How the co-op's reputation moves the takings, 0.85x at one star through
+ * 1.0x at three to 1.15x at five.
+ *
+ * Satisfaction used to drive one NPC's expression and the queue mood and
+ * nothing else: a number dressed as a statistic. Routing it through the
+ * till gives it the same teeth the shelves have, because cash is half the
+ * ending grade.
+ */
+export function satisfactionMultiplier(satisfaction: number): number {
+  const clamped = Math.max(1, Math.min(5, satisfaction));
+  return 1 + (clamped - NEUTRAL_SATISFACTION) * SATISFACTION_SWING;
+}
