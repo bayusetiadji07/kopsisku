@@ -425,7 +425,7 @@ export const SCHOOL_MAP: WorldMap = {
     { text: 'PARKIR SEPEDA', x: 54, y: 17.7, bg: '#475569' },
     { text: 'PASAR PAGI', x: 50, y: 29.6, bg: '#B91C1C' },
     { text: 'LAPANGAN WARGA', x: 37, y: 50.4, bg: '#3F6212' },
-    { text: '← SEKOLAH', x: 13.4, y: 45.9, bg: '#1E3A8A' },
+    { text: '↑ SEKOLAH', x: 13.4, y: 45.9, bg: '#1E3A8A' },
   ],
   npcs: [
     { id: 'bu_rahma', name: 'Bu Rahma', x: 15.4, y: 11, facing: 's', interactId: 'npc_bu_rahma' },
