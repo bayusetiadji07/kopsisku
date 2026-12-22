@@ -11,7 +11,7 @@ import { formatRibuan, formatRupiah as rp } from './storage';
 
 type Text = NonNullable<ChallengeData['passage']>;
 
-const base = (
+export const base = (
   o: {
     id: string;
     category: NumeracyCategory;
@@ -43,7 +43,7 @@ const base = (
 });
 
 /** A question answered from the text; the first option given is the right one. */
-function baca(
+export function baca(
   prompt: string,
   options: [string, string, string],
   why: string,

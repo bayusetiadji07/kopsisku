@@ -53,6 +53,8 @@ export interface WorldBridge {
   satisfaction: number;
   activeTargetId: InteractableType | null;
   activeTargetMap: MapId | null;
+  /** People with a favour to ask. */
+  askers?: InteractableType[];
   paused: boolean;
   queueTimerEnabled: boolean;
   cashierFeedbackSeq: number;

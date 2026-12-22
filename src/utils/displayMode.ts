@@ -157,3 +157,20 @@ export function toggleFullscreenSafe(): Promise<boolean> {
     return Promise.resolve(false);
   }
 }
+
+/**
+ * Fill the screen and turn it on its side. Android browsers can do both;
+ * iPhones allow neither, so false means the player has to turn the phone.
+ */
+export async function playLandscape(): Promise<boolean> {
+  if (typeof document === 'undefined') return false;
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+    const turn = screen.orientation as ScreenOrientation & { lock?: (to: 'landscape') => Promise<void> };
+    if (!turn.lock) return false;
+    await turn.lock('landscape');
+    return true;
+  } catch {
+    return false;
+  }
+}

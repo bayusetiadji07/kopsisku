@@ -45,6 +45,8 @@ interface Actor {
   figure: Figure | Critter;
   label: THREE.Sprite;
   moods: Record<QueueMood, THREE.Sprite> | null;
+  /** Floats over someone with a favour to ask. */
+  ask: THREE.Sprite | null;
 }
 
 interface Particle {
@@ -367,6 +369,10 @@ export class World3D {
         this.scene.remove(s);
         disposeSprite(s);
       }
+      if (a.ask) {
+        this.scene.remove(a.ask);
+        disposeSprite(a.ask);
+      }
     }
     const { sim } = this;
     this.world = buildWorld(sim.map);
@@ -393,7 +399,12 @@ export class World3D {
           this.scene.add(s);
         }
       }
-      return { id: n.spawn.id, figure, label, moods };
+      const ask = n.spawn.interactId ? labelSprite('! Misi bonus', { bg: 'rgba(251,191,36,0.96)', fg: '#2C1E18', height: 0.4 }) : null;
+      if (ask) {
+        ask.visible = false;
+        this.scene.add(ask);
+      }
+      return { id: n.spawn.id, figure, label, moods, ask };
     });
     // Face into the map from whichever way the player came in
     this.world.setNight(this.night);
@@ -548,6 +559,16 @@ export class World3D {
         const s = a.moods[m];
         s.visible = n.mood === m && far < 18;
         s.position.set(x, a.figure.height + 0.74 + Math.sin(this.time * 3 + i) * 0.04, z);
+      }
+      if (a.ask) {
+        const { interactId } = n.spawn;
+        // The quest gem already stands over whoever the arrow leads to
+        a.ask.visible = far < 26 && !n.absent && interactId !== sim.bridge.activeTargetId && Boolean(sim.bridge.askers?.includes(interactId!));
+        if (a.ask.visible) {
+          a.ask.position.set(x, a.figure.height + 0.7 + Math.sin(this.time * 2.4 + i) * 0.05, z);
+          const full = (a.ask.userData.full ??= a.ask.scale.clone()) as THREE.Vector3;
+          a.ask.scale.copy(full).multiplyScalar(Math.min(1.25, Math.max(0.3, a.ask.position.distanceTo(this.camera.position) / 7)));
+        }
       }
     });
     const room = this.roomAt(px, pz);

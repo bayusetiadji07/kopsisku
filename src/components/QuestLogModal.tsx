@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { CheckCircle2, Circle, Download, Star, X } from 'lucide-react';
-import { CHAPTER_TITLES } from '../data/storyData';
+import { CheckCircle2, ChevronDown, Circle, Download, Star, X } from 'lucide-react';
+import { CHAPTER_TITLES, STORY_STEPS } from '../data/storyData';
 import {
   ChapterNumber,
   GameSaveState,
@@ -8,7 +8,9 @@ import {
   QuestStep,
   ResolvedDevice,
 } from '../types/game';
+import { BonusLog, BonusMission, bonusDone } from '../utils/bonus';
 import { downloadRekapCSV, formatRupiah } from '../utils/storage';
+import { BonusList } from './BonusList';
 
 interface QuestLogModalProps {
   open: boolean;
@@ -16,6 +18,9 @@ interface QuestLogModalProps {
   save: GameSaveState;
   activeStep: QuestStep | null;
   literasi: { asked: number; firstTry: number };
+  bonus: BonusLog;
+  onGuideBonus: (m: BonusMission) => void;
+  onDropBonus: () => void;
   displayDevice?: ResolvedDevice;
 }
 
@@ -33,16 +38,22 @@ export function QuestLogModal({
   save,
   activeStep,
   literasi,
+  bonus,
+  onGuideBonus,
+  onDropBonus,
   displayDevice = 'desktop',
 }: QuestLogModalProps) {
-  const [tab, setTab] = useState<'misi' | 'rekap'>('misi');
+  const [tab, setTab] = useState<'misi' | 'bonus' | 'rekap'>('misi');
+  const [openChapter, setOpenChapter] = useState<ChapterNumber | null>(null);
 
   if (!open) return null;
 
   const isIfp = displayDevice === 'ifp';
+  const shownChapter = openChapter ?? save.chapter;
 
   const {
     chapter,
+    stepIndex,
     storyCompleted,
     cash,
     stock,
@@ -74,10 +85,10 @@ export function QuestLogModal({
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E5D3B3]">
           <div>
             <h2 className="font-display text-xl sm:text-2xl font-bold">
-              Buku Misi & Rekap Numerasi
+              Buku Misi
             </h2>
             <p className="text-xs sm:text-sm text-[#6D5647] mt-0.5">
-              {save.profile.name} · Kelas {save.profile.gradeLevel} · Poin Numerasi:{' '}
+              {save.profile.name} · Kelas {save.profile.gradeLevel} · Skor:{' '}
               <span className="font-mono-num font-bold text-[#1E3A8A]">
                 {numeracyPoints}
               </span>
@@ -95,31 +106,24 @@ export function QuestLogModal({
 
         {/* Segmented Tabs */}
         <div className="mt-4 flex items-center gap-1.5 p-1 bg-[#F5ECD8] rounded-xl border border-[#E5D3B3]">
-          <button
-            type="button"
-            onClick={() => setTab('misi')}
-            className={`flex-1 min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              tab === 'misi'
-                ? 'bg-white text-[#2C1E18] shadow-sm'
-                : 'text-[#6D5647] hover:text-[#2C1E18]'
-            }`}
-          >
-            Misi & Status Koperasi
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('rekap')}
-            className={`flex-1 min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              tab === 'rekap'
-                ? 'bg-white text-[#2C1E18] shadow-sm'
-                : 'text-[#6D5647] hover:text-[#2C1E18]'
-            }`}
-          >
-            Rekap Numerasi & CSV
-          </button>
+          {([['misi', 'Misi Wajib'], ['bonus', `Misi Bonus${bonusDone(bonus) ? ` (${bonusDone(bonus)})` : ''}`], ['rekap', 'Rekap']] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
+              className={`flex-1 min-h-[40px] px-2 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                tab === id ? 'bg-white text-[#2C1E18] shadow-sm' : 'text-[#6D5647] hover:text-[#2C1E18]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
-        {tab === 'misi' ? (
+        {tab === 'bonus' ? (
+          <BonusList log={bonus} save={save} onGuide={onGuideBonus} onDrop={onDropBonus} />
+        ) : tab === 'misi' ? (
           <>
             {/* Active Objective */}
             <div className="mt-4 p-4 rounded-xl bg-[#FEF3C7] border border-[#F59E0B]/40">
@@ -176,30 +180,53 @@ export function QuestLogModal({
                 {([1, 2, 3, 4, 5, 6] as ChapterNumber[]).map((num) => {
                   const isDone = storyCompleted || num < chapter;
                   const isCurrent = !storyCompleted && num === chapter;
+                  const locked = !isDone && !isCurrent;
+                  const steps = STORY_STEPS.map((s, i) => ({ s, i })).filter(({ s }) => s.chapter === num);
+                  const passed = isDone ? steps.length : isCurrent ? steps.filter(({ i }) => i < stepIndex).length : 0;
+                  const open = !locked && shownChapter === num;
                   return (
                     <div
                       key={num}
-                      className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-sm ${
-                        isCurrent
-                          ? 'bg-[#ECFDF5] border-[#0F766E] font-semibold text-[#064E3B]'
-                          : isDone
-                          ? 'bg-white border-[#E5D3B3] text-[#5D473A]'
-                          : 'bg-[#FAF5EB] border-[#E5D3B3]/70 text-[#8C715D]'
+                      className={`rounded-xl border text-sm ${
+                        isCurrent ? 'bg-[#ECFDF5] border-[#0F766E]' : isDone ? 'bg-white border-[#E5D3B3]' : 'bg-[#FAF5EB] border-[#E5D3B3]/70'
                       }`}
                     >
-                      {isDone ? (
-                        <CheckCircle2 className="w-4 h-4 text-[#0F766E] shrink-0" />
-                      ) : (
-                        <Circle
-                          className={`w-4 h-4 shrink-0 ${
-                            isCurrent ? 'text-[#0F766E]' : 'text-[#CBB695]'
-                          }`}
-                        />
+                      <button
+                        type="button"
+                        disabled={locked}
+                        aria-expanded={open}
+                        onClick={() => setOpenChapter(num)}
+                        className={`w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2 text-left ${
+                          locked ? 'text-[#755D4C]' : 'cursor-pointer'
+                        } ${isCurrent ? 'font-semibold text-[#064E3B]' : ''}`}
+                      >
+                        {isDone ? (
+                          <CheckCircle2 className="w-4 h-4 text-[#0F766E] shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Circle className={`w-4 h-4 shrink-0 ${isCurrent ? 'text-[#0F766E]' : 'text-[#CBB695]'}`} aria-hidden="true" />
+                        )}
+                        <span className="flex-1">{CHAPTER_TITLES[num]}</span>
+                        <span className="text-xs whitespace-nowrap">{locked ? `${steps.length} misi` : `${passed}/${steps.length} misi`}</span>
+                        {!locked && <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />}
+                      </button>
+                      {open && (
+                        <ol className="px-3.5 pb-3 space-y-1.5">
+                          {steps.map(({ s, i }) => {
+                            const done = isDone || i < stepIndex;
+                            const now = !storyCompleted && i === stepIndex;
+                            return (
+                              <li key={s.id} className={`flex items-start gap-2 ${now ? 'font-bold text-[#064E3B]' : done ? 'text-[#6D5647]' : 'text-[#5D473A]'}`}>
+                                {done ? (
+                                  <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-[#0F766E]" aria-label="Selesai" />
+                                ) : (
+                                  <Circle className={`w-4 h-4 mt-0.5 shrink-0 ${now ? 'text-[#D97706]' : 'text-[#CBB695]'}`} aria-label={now ? 'Sekarang' : 'Belum'} />
+                                )}
+                                <span>{s.objective}</span>
+                              </li>
+                            );
+                          })}
+                        </ol>
                       )}
-                      <span className="flex-1">{CHAPTER_TITLES[num]}</span>
-                      <span className="text-xs">
-                        {isDone ? 'Selesai' : isCurrent ? 'Aktif' : 'Terkunci'}
-                      </span>
                     </div>
                   );
                 })}

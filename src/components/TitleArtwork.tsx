@@ -169,30 +169,29 @@ export function SchoolBackdropSvg() {
  * Playful game title lockup matching the reference:
  * Wooden top ribbon + striped stall awning + bold 3D white/gold "Koperasi Juara" + golden trophy.
  */
-export function KoperasiJuaraLogo({ compact = false }: { compact?: boolean }) {
+/** Drawn in em, so whatever sets the font size sets the size of the whole emblem. */
+export function KoperasiJuaraLogo() {
   return (
-    <div className="relative flex flex-col items-center select-none">
+    <div className="title-logo relative flex flex-col items-center select-none shrink-0">
       {/* Wooden Top Tag */}
-      <div className="relative z-20 flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-b from-[#7C4722] to-[#562D11] border-2 border-[#3C1E0B] shadow-md">
-        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0">
+      <div className="tag relative z-20 flex items-center gap-[0.6em] px-[1.2em] py-[0.45em] rounded-full bg-gradient-to-b from-[#7C4722] to-[#562D11] border-2 border-[#3C1E0B] shadow-md">
+        <svg width="1.1em" height="1.1em" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0">
           <path d="M2 12 C2 5 8 2 14 3 C13 9 9 13 2 12 Z" fill="#4ADE80" stroke="#14532D" strokeWidth="1.4" />
         </svg>
-        <span className="text-[11px] sm:text-xs font-bold text-[#FEF3C7] tracking-wide whitespace-nowrap">
+        <span className="font-bold text-[#FEF3C7] tracking-wide whitespace-nowrap">
           Kopsis SMPN 3 Besuki
         </span>
-        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0 -scale-x-100">
+        <svg width="1.1em" height="1.1em" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0 -scale-x-100">
           <path d="M2 12 C2 5 8 2 14 3 C13 9 9 13 2 12 Z" fill="#4ADE80" stroke="#14532D" strokeWidth="1.4" />
         </svg>
       </div>
 
       {/* Awning perched over the wordmark */}
-      <div className="relative z-10 -mt-1.5 flex items-end justify-center">
+      <div className="relative z-10 flex items-end justify-center">
         <svg
-          width={compact ? 116 : 150}
-          height={compact ? 38 : 48}
           viewBox="0 0 150 48"
           aria-hidden="true"
-          className="drop-shadow-md"
+          className="awning drop-shadow-md"
         >
           {/* Leaves peeking behind awning */}
           <path d="M12 38 Q0 24 8 14 Q22 24 20 38 Z" fill="#22C55E" stroke="#14532D" strokeWidth="2" />
@@ -223,25 +222,19 @@ export function KoperasiJuaraLogo({ compact = false }: { compact?: boolean }) {
       </div>
 
       {/* Main Stacked Title */}
-      <div className="-mt-3 flex flex-col items-center leading-none">
+      <div className="-mt-[0.2em] flex flex-col items-center leading-none">
         <h1
-          className={`font-display font-extrabold tracking-tight text-white logo-stroke-navy ${
-            compact
-              ? 'text-4xl sm:text-5xl'
-              : 'text-5xl sm:text-6xl xl:text-[64px]'
-          }`}
+          className="word font-display font-extrabold tracking-tight text-white logo-stroke-navy"
         >
           Koperasi
         </h1>
 
-        <div className="-mt-2 sm:-mt-3 flex items-center gap-1.5 sm:gap-2">
+        <div className="-mt-[0.12em] flex items-center gap-[0.12em]">
           {/* Golden Star Trophy */}
           <svg
-            width={compact ? 46 : 62}
-            height={compact ? 46 : 62}
             viewBox="0 0 64 64"
             aria-hidden="true"
-            className="drop-shadow-[0_4px_6px_rgba(74,33,7,0.45)] -rotate-6 shrink-0"
+            className="cup drop-shadow-[0_4px_6px_rgba(74,33,7,0.45)] -rotate-6 shrink-0"
           >
             {/* Handles */}
             <path d="M16 18 C7 18 7 32 18 33" fill="none" stroke="#92400E" strokeWidth="6" strokeLinecap="round" />
@@ -269,11 +262,7 @@ export function KoperasiJuaraLogo({ compact = false }: { compact?: boolean }) {
           </svg>
 
           <span
-            className={`font-display font-extrabold tracking-tight text-[#FACC15] logo-stroke-brown ${
-              compact
-                ? 'text-4xl sm:text-5xl'
-                : 'text-5xl sm:text-6xl xl:text-[64px]'
-            }`}
+            className="word font-display font-extrabold tracking-tight text-[#FACC15] logo-stroke-brown"
           >
             Juara
           </span>
@@ -293,7 +282,8 @@ export function StudentFacePortrait({
 }: {
   uniform: UniformId;
   gender: PlayerGender;
-  size?: number;
+  /** Pixels, or any CSS length. */
+  size?: number | string;
 }) {
   // Framed from the same painted students used for the mascots, so the face on
   // the card is the character the player is about to pick -- same art, same
@@ -324,7 +314,7 @@ export function StudentMascotsIllustration({
   // The asset file names match the uniform ids exactly, so adding a uniform
   // means dropping in its two images -- no lookup table to keep in sync.
   return (
-    <div className="w-full max-w-[350px] flex items-end justify-center gap-2 select-none">
+    <div className="title-kids select-none">
       {(['male', 'female'] as const).map((who) => (
         <img
           key={who}
@@ -332,7 +322,7 @@ export function StudentMascotsIllustration({
           alt=""
           aria-hidden="true"
           decoding="async"
-          className={`w-[31%] max-w-[122px] h-auto object-contain origin-bottom drop-shadow-[0_12px_18px_rgba(28,20,17,0.28)] transition-transform duration-200 ease-out ${
+          className={`object-contain origin-bottom drop-shadow-[0_12px_18px_rgba(28,20,17,0.28)] transition-transform duration-200 ease-out ${
             selectedGender === who ? '-translate-y-1.5 scale-[1.03]' : ''
           }`}
         />
@@ -345,7 +335,7 @@ export function UniformIcon({ uniformId }: { uniformId: UniformId }) {
   switch (uniformId) {
     case 'smp-biru':
       return (
-        <svg width="42" height="42" viewBox="0 0 48 48" className="shrink-0" aria-hidden="true">
+        <svg viewBox="0 0 48 48" className="w-[2.375rem] h-[2.375rem] shrink-0" aria-hidden="true">
           <path d="M12 10 L18 7 H30 L36 10 L43 18 L37 25 L34 22 V41 H14 V22 L11 25 L5 18 Z" fill="#F8FAFC" stroke="#1E293B" strokeWidth="2.2" strokeLinejoin="round" />
           <polygon points="18,7 24,16 30,7" fill="#E2E8F0" stroke="#1E293B" strokeWidth="1.8" />
           <polygon points="22,15 26,15 27,31 24,35 21,31" fill="#1E3A8A" stroke="#0F172A" strokeWidth="1.4" />
@@ -354,7 +344,7 @@ export function UniformIcon({ uniformId }: { uniformId: UniformId }) {
       );
     case 'batik-hijau':
       return (
-        <svg width="42" height="42" viewBox="0 0 48 48" className="shrink-0" aria-hidden="true">
+        <svg viewBox="0 0 48 48" className="w-[2.375rem] h-[2.375rem] shrink-0" aria-hidden="true">
           <path d="M12 10 L18 7 H30 L36 10 L43 18 L37 25 L34 22 V41 H14 V22 L11 25 L5 18 Z" fill="#D97706" stroke="#451A03" strokeWidth="2.2" strokeLinejoin="round" />
           <path d="M14 22 H34 V41 H14 Z" fill="#0F766E" opacity="0.85" />
           <circle cx="20" cy="26" r="2.2" fill="#FDE047" />
@@ -367,7 +357,7 @@ export function UniformIcon({ uniformId }: { uniformId: UniformId }) {
       );
     case 'pramuka':
       return (
-        <svg width="42" height="42" viewBox="0 0 48 48" className="shrink-0" aria-hidden="true">
+        <svg viewBox="0 0 48 48" className="w-[2.375rem] h-[2.375rem] shrink-0" aria-hidden="true">
           <path d="M12 10 L18 7 H30 L36 10 L43 18 L37 25 L34 22 V41 H14 V22 L11 25 L5 18 Z" fill="#D6B384" stroke="#5C3A21" strokeWidth="2.2" strokeLinejoin="round" />
           {/* Two front chest pockets */}
           <rect x="16" y="23" width="6.5" height="7" rx="1" fill="#C49A64" stroke="#5C3A21" strokeWidth="1.4" />
@@ -380,7 +370,7 @@ export function UniformIcon({ uniformId }: { uniformId: UniformId }) {
     case 'osis-merah':
     default:
       return (
-        <svg width="42" height="42" viewBox="0 0 48 48" className="shrink-0" aria-hidden="true">
+        <svg viewBox="0 0 48 48" className="w-[2.375rem] h-[2.375rem] shrink-0" aria-hidden="true">
           <path d="M12 10 L18 7 H30 L36 10 L43 18 L37 25 L34 22 V41 H14 V22 L11 25 L5 18 Z" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2.2" strokeLinejoin="round" />
           {/* Vest */}
           <path d="M15 10 H20 L24 22 L28 10 H33 L34 41 H14 Z" fill="#B91C1C" stroke="#7F1D1D" strokeWidth="1.8" />

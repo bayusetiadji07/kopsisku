@@ -28,6 +28,18 @@ import {
   generateLombaLari,
   generatePojokBaca,
 } from '../src/utils/habitChallenges';
+import {
+  generateAnggaran,
+  generateHitungLaci,
+  generateImpas,
+  generateJadwalPiket,
+  generateKuorum,
+  generateLabaRugi,
+  generatePoster,
+  generateStanBazar,
+  generateSurvei,
+} from '../src/utils/coopChallenges';
+import { BONUS } from '../src/utils/bonus';
 import { formatRibuan, formatRupiah, parseNumericInput } from '../src/utils/storage';
 
 const GRADES: GradeLevel[] = [7, 8, 9];
@@ -50,6 +62,16 @@ const ALL: Record<string, (g: GradeLevel) => ChallengeData> = {
   bukuHarian: generateBukuHarian,
   kerjaBakti: generateKerjaBakti,
   bankSampah: generateBankSampah,
+  anggaran: generateAnggaran,
+  poster: generatePoster,
+  piket: generateJadwalPiket,
+  laci: generateHitungLaci,
+  survei: generateSurvei,
+  impas: generateImpas,
+  stan: generateStanBazar,
+  labaRugi: generateLabaRugi,
+  kuorum: generateKuorum,
+  ...Object.fromEntries(BONUS.map((b) => [`bonus ${b.id}`, b.make])),
 };
 
 describe.each(Object.entries(ALL))('%s', (_name, make) => {

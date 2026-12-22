@@ -170,11 +170,11 @@ export function StepChallengePanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby="step-title"
-        className={`w-full ${
+        className={`step-panel w-full ${
           isIfp ? 'max-w-6xl p-6 sm:p-7' : 'max-w-3xl lg:max-w-5xl p-4 sm:p-6'
         } max-h-[94dvh] overflow-y-auto scroll-touch bg-[#FFFBF2] border-2 border-[#3E2723] rounded-2xl shadow-2xl text-[#2C1E18]`}
       >
-        <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#E5D3B3]">
+        <div className="step-head flex items-start justify-between gap-3 pb-3 border-b border-[#E5D3B3]">
           <div>
             <p className={`${isIfp ? 'text-sm' : 'text-xs'} font-semibold text-[#B45309]`}>
               {challenge.chapterLabel} · {challenge.category} · Poin: +{pointsForSteps(records)}
@@ -197,7 +197,7 @@ export function StepChallengePanel({
         </div>
 
         {/* Where we are in the job */}
-        <ol className="mt-3 flex gap-1.5" aria-label="Langkah pengerjaan">
+        <ol className="step-list mt-3 flex gap-1.5" aria-label="Langkah pengerjaan">
           {steps.map((s, i) => {
             const done = i < index || (i === index && solved);
             return (
@@ -222,7 +222,7 @@ export function StepChallengePanel({
         </ol>
 
         {/* Side by side on a laptop: the figures stay in view while answering */}
-        <div className="lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
+        <div className="step-cols lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
         <div>
         <p className={`mt-3.5 leading-relaxed font-medium ${body}`}>{challenge.prompt}</p>
 
