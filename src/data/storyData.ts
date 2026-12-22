@@ -445,6 +445,13 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           expression: 'happy',
           text: 'Mantap! Papan harga sudah terpasang rapi. Sebentar lagi bel istirahat berbunyi!',
         },
+        {
+          speakerId: 'sari',
+          speakerName: 'Sari',
+          speakerRole: 'Bendahara Koperasi',
+          expression: 'normal',
+          text: 'Kas kita jangan disimpan saja. Buka tombol Kembangkan: di sana ada syarat setiap tahap koperasi dan perabot yang bisa dibeli. Kulkas laris saat panas, dan perabotnya nanti benar-benar terpasang di sini.',
+        },
       ];
     case 'b3_talk_rahma':
       return [
@@ -573,7 +580,7 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           speakerName: 'Bu Rahma',
           speakerRole: 'Guru Pembina Koperasi',
           expression: 'happy',
-          text: `Selamat, ${p}! Koperasi kita resmi sehat dan berprestasi! Tugas terakhir: hitung pembagian SHU proporsional berdasarkan jasa modal & jasa usaha untuk 5 anggota di Meja Kasir.`,
+          text: `Kita sampai di akhir semester, ${p}. Tugas terakhir sebelum Rapat Anggota: hitung pembagian SHU proporsional berdasarkan jasa modal & jasa usaha untuk 5 anggota di Meja Kasir.`,
         },
       ];
     case 'b6_simpanan':
@@ -688,14 +695,14 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           speakerName: 'Bu Rahma',
           speakerRole: 'Guru Pembina Koperasi',
           expression: 'happy',
-          text: `Luar biasa, ${p}! SHU terbagi adil, kepuasan warga sekolah tinggi, dan koperasi kita dinobatkan sebagai Koperasi Juara!`,
+          text: `SHU sudah terbagi adil, ${p}. Sekarang Rapat Anggota akan menilai koperasi kita dari empat hal: nilai koperasi, ketelitian berhitung, kepuasan pembeli, dan perkembangannya.`,
         },
         {
           speakerId: 'sari',
           speakerName: 'Sari',
           speakerRole: 'Bendahara Koperasi',
           expression: 'happy',
-          text: 'Kamu masih bisa terus bermain, melayani antrean istirahat, belanja di Pak Darto, menawar di Pasar Pagi, memesan stok dari Gudang, dan mengunduh Rekap Numerasi (CSV) di menu Misi!',
+          text: 'Apa pun hasilnya, perjalanan kita belum selesai. Kita masih bisa mengembangkan koperasi sampai menjadi percontohan bagi sekolah lain. Ayo dengarkan keputusannya!',
         },
       ];
     default:
@@ -796,7 +803,7 @@ export function getChapterCutscene(
         kind: 'start',
         title: 'Bab 5 · Pesanan OSIS',
         subtitle: 'Persiapan Pentas Seni Akhir Semester',
-        narration: `Dimas sang Ketua OSIS datang membawa pesanan besar untuk Pentas Seni. Jika sukses, koperasi dipastikan selamat dari penutupan!`,
+        narration: `Dimas sang Ketua OSIS datang membawa pesanan besar untuk Pentas Seni. Jika sukses, koperasi punya bekal kuat untuk Rapat Anggota!`,
         speakerId: 'dimas',
         expression: 'happy',
       },
@@ -824,8 +831,8 @@ export function getChapterCutscene(
         chapter: 6,
         kind: 'end',
         title: 'Bab 6 Tuntas!',
-        subtitle: 'Laporan Akhir Semester Selesai',
-        narration: `Semua perhitungan SHU selesai dengan adil. Mari lihat hasil akhir penyelamatan Koperasi Sekolah!`,
+        subtitle: 'Rapat Anggota Dimulai',
+        narration: `Semua anggota berkumpul di Rapat Anggota. Kepala sekolah membuka laporan akhir semester dan bersiap menyampaikan keputusannya.`,
         speakerId: 'bu_rahma',
         expression: 'happy',
       },

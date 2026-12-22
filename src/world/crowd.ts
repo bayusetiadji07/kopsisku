@@ -31,6 +31,8 @@ export const SPOTS = {
   pasar: [[47, 35.4], [53, 35.6], [49, 30.8], [58, 36.6]],
   lapangan: [[33, 54], [39, 57.6], [36, 60.6], [44.6, 51.6]],
   selatan: [[8, 47.6], [21, 48.2], [34, 47.4], [52, 47.6], [38.6, 42], [13.4, 41], [23, 50.4], [53.5, 50.4]],
+  /** Under a roof on the school side. */
+  teduh: [[29, 8], [32, 7.4], [54, 7], [50.5, 4.6], [8.6, 12.4], [8.6, 17.4], [18.2, 9.2]],
   pekarangan: [[2, 48.8], [19, 45.6], [28.6, 49.8], [20.5, 38.6], [26.4, 43], [13.4, 44.4]],
 } satisfies Record<string, Spot[]>;
 
@@ -58,11 +60,27 @@ const WHERE: Record<RoamKind, Record<TimePhase, Zone[]>> = {
   kucing: { SUBUH: ['pekarangan'], PAGI: ['pasar', 'kantin'], ISTIRAHAT: ['kantin'], SIANG: ['halaman', 'kantin'], PULANG: ['pasar', 'selatan'], MALAM: ['selatan'] },
 };
 
+/** In the rain pupils and cats take shelter, hens stay in, and grown-ups carry on. */
+const IN_RAIN: Partial<Record<RoamKind, Zone[]>> = { siswa: ['teduh'], kucing: ['teduh'], ayam: [] };
+
 const pick = <T,>(a: readonly T[], rand: () => number): T => a[Math.floor(rand() * a.length)];
 
 /** Somewhere to walk to next, or null when this kind stays home at this hour. */
-export function nextSpot(kind: RoamKind, phase: TimePhase, rand = Math.random): { x: number; y: number } | null {
-  const zones = WHERE[kind][phase];
+/**
+ * Where to wait out the rain: one of the nearest dry places, and once there,
+ * nowhere else. Coordinates are in tiles.
+ */
+export function shelterSpot(x: number, y: number, dry: boolean, rand = Math.random): { x: number; y: number } {
+  const far = (s: Spot) => Math.hypot(s[0] - x, s[1] - y);
+  const near = [...(SPOTS.teduh as Spot[])].sort((a, b) => far(a) - far(b));
+  const close = dry ? near.filter((s) => far(s) < 4) : near.slice(0, 3);
+  const [sx, sy] = pick(close.length ? close : near.slice(0, 1), rand);
+  return { x: sx, y: sy };
+}
+
+export function nextSpot(kind: RoamKind, phase: TimePhase, rand = Math.random, rain = false): { x: number; y: number } | null {
+  const usual = WHERE[kind][phase];
+  const zones = (rain && usual.length && IN_RAIN[kind]) || usual;
   if (!zones.length) return null;
   const [x, y] = pick(SPOTS[pick(zones, rand)] as Spot[], rand);
   return { x, y };

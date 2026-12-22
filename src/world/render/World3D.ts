@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { TimePhase } from '../../types/game';
 import { soundFX } from '../../utils/sound';
 import { Solid, collectSolids, segmentEnters } from '../collision';
-import { TILE_SIZE } from '../mapData';
+import { TILE_SIZE, roofOver } from '../mapData';
 import { Point } from '../navGrid';
 import { QueueMood, WorldBridge, WorldCallbacks, WorldSim } from '../simulation';
+import { isRain } from '../../utils/weather';
 import { BuiltWorld, buildWorld } from './buildWorld';
 import { Critter, Figure, makeNpc, makePlayer } from './characters';
-import { Batch, CONE, CYL, SPHERE, colorMat, disposeSprite, disposeTree, labelSprite, rounded } from './kit';
+import { blow } from './greenery';
+import { Rain, SKY_LOOK } from './weather3d';
+import { Batch, CONE, CYL, FINE, SPHERE, colorMat, disposeSprite, disposeTree, labelSprite, rounded, LIT } from './kit';
 
 interface Mood {
   sky: number;
@@ -31,6 +34,9 @@ const LIGHT: Record<TimePhase, Mood> = {
 };
 
 const NIGHT: Partial<Record<TimePhase, number>> = { SUBUH: 0.55, MALAM: 1 };
+
+const CLOUDED = new THREE.Color();
+const HAZE = new THREE.Color(0xfff0c4);
 
 const MOOD_TEXT: Record<QueueMood, string> = { happy: '😊', waiting: '⏳', impatient: '😠' };
 
@@ -79,6 +85,11 @@ export class World3D {
   /** Keeps the player readable after dark, like a room light or a torch. */
   private readonly nearLight = new THREE.PointLight(0xffd9a0, 0, 11, 1.4);
   private night = 0;
+  private readonly rain = new Rain();
+  /** 0 clear, 1 fully overcast. */
+  private grey = 0;
+  private heat = 0;
+  private wet = 0;
   private readonly player: Figure;
   private readonly marker = new THREE.Group();
   /** Chevrons on the ground, running along the way to the quest. */
@@ -108,7 +119,7 @@ export class World3D {
   constructor(host: HTMLElement, bridge: WorldBridge, callbacks: WorldCallbacks) {
     this.host = host;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, bridge.displayDevice === 'mobile' ? 1.5 : 1.75);
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, FINE ? 2 : 1.75);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -124,11 +135,12 @@ export class World3D {
     sc.right = sc.top = 19;
     sc.near = 1;
     sc.far = 60;
+    this.sun.shadow.radius = 2.6;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.035;
     this.scene.add(this.sun, this.sun.target, this.hemi);
 
-    const domeGeo = new THREE.SphereGeometry(140, 24, 12);
+    const domeGeo = new THREE.SphereGeometry(140, 32, 24);
     domeGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(domeGeo.attributes.position.count * 3), 3));
     this.dome = new THREE.Mesh(domeGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
     this.dome.renderOrder = -1;
@@ -155,7 +167,7 @@ export class World3D {
     starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starAt, 3));
     this.stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false }));
     this.stars.visible = false;
-    this.scene.add(this.stars, this.nearLight);
+    this.scene.add(this.stars, this.nearLight, this.rain.group);
 
     this.player = makePlayer(bridge.uniform, bridge.gender);
     this.scene.add(this.player.group);
@@ -187,8 +199,10 @@ export class World3D {
   }
 
   sync(bridge: WorldBridge) {
+    const before = JSON.stringify(this.sim.bridge.fittings);
     this.sim.sync(bridge);
     this.world?.setStock(bridge.stock, bridge.shelfCapacity);
+    if (before !== JSON.stringify(bridge.fittings)) this.world?.setFittings(bridge.fittings);
     if (bridge.paused) this.letGo();
   }
 
@@ -209,6 +223,7 @@ export class World3D {
   dispose() {
     cancelAnimationFrame(this.raf);
     this.tidy.forEach((f) => f());
+    soundFX.setRain(0);
     disposeTree(this.scene);
     this.sun.shadow.map?.dispose();
     this.renderer.dispose();
@@ -356,6 +371,7 @@ export class World3D {
     const { sim } = this;
     this.world = buildWorld(sim.map);
     this.world.setStock(sim.bridge.stock, sim.bridge.shelfCapacity);
+    this.world.setFittings(sim.bridge.fittings);
     this.world.root.traverse((o) => {
       if (o === this.world!.flag) return;
       o.updateMatrix();
@@ -464,6 +480,7 @@ export class World3D {
     this.moveParticles(dt);
     this.placeCamera(dt);
     this.light(dt);
+    this.weather(dt);
     this.renderer.render(this.scene, this.camera);
     if (!sim.bridge.paused) this.adapt(raw);
   };
@@ -500,8 +517,11 @@ export class World3D {
     const p = sim.player;
     const px = p.x / TILE_SIZE;
     const pz = p.y / TILE_SIZE;
+    const rainy = isRain(sim.bridge.weather);
+    const turn = 1 - Math.exp(-dt * 14);
     this.player.group.position.set(px, 0, pz);
-    this.player.group.rotation.y = p.heading;
+    this.player.group.rotation.y = lerpAngle(this.player.group.rotation.y, p.heading, turn);
+    this.player.setUmbrella(rainy && sim.bridge.umbrella && !roofOver(sim.map, p.x, p.y));
     this.player.animate(dt, p.speed);
     this.player.group.visible = !this.firstPerson;
     sim.npcs.forEach((n, i) => {
@@ -515,9 +535,14 @@ export class World3D {
       a.label.visible = far < 8.5 && !n.absent && n.spawn.name !== '';
       if (g.visible) {
         g.position.set(x, 0, z);
-        g.rotation.y = n.heading;
+        g.rotation.y = lerpAngle(g.rotation.y, n.heading, turn);
+        // Pupils mostly make a run for it; everyone else came prepared
+        a.figure.setUmbrella(rainy && !(n.spawn.roams === 'siswa' && i % 3) && !roofOver(sim.map, n.x, n.y));
         a.figure.animate(dt, n.speed, n.mood === 'impatient');
         a.label.position.set(x, a.figure.height + 0.28 + g.position.y, z);
+        // Close to the camera a name would fill the screen, so it stops growing
+        const full = (a.label.userData.full ??= a.label.scale.clone()) as THREE.Vector3;
+        a.label.scale.copy(full).multiplyScalar(Math.min(1, Math.max(0.3, a.label.position.distanceTo(this.camera.position) / 7)));
       }
       if (a.moods) for (const m of Object.keys(a.moods) as QueueMood[]) {
         const s = a.moods[m];
@@ -530,8 +555,8 @@ export class World3D {
     const cz = Math.cos(this.yaw);
     for (const r of this.world?.rooms ?? []) {
       const open = r === room && !this.firstPerson;
-      r.roof.visible = !open;
-      for (const w of r.walls) w.group.visible = !open || w.nx * cx + w.nz * cz < 0.3;
+      this.fade(r.roof, !open, dt);
+      for (const w of r.walls) this.fade(w.group, !open || w.nx * cx + w.nz * cz < 0.3, dt);
     }
     if (this.world?.flag) {
       const pos = this.world.flag.geometry.attributes.position;
@@ -541,6 +566,43 @@ export class World3D {
       }
       pos.needsUpdate = true;
     }
+  }
+
+  /** Roofs and walls melt away rather than blink out. */
+  private fade(part: THREE.Group, show: boolean, dt: number) {
+    const was = (part.userData.shown as number | undefined) ?? 1;
+    const goal = show ? 1 : 0;
+    if (was === goal) return;
+    const now = Math.abs(goal - was) < 0.03 ? goal : was + (goal - was) * (1 - Math.exp(-dt * 11));
+    part.userData.shown = now;
+    part.visible = now > 0;
+    for (const o of part.children) {
+      const m = (o as THREE.Mesh).material as THREE.Material & { map?: THREE.Texture | null };
+      // The shared material dresses half the school, so parts using it just switch
+      if (m === LIT || m.map) {
+        o.visible = now > 0.5;
+        continue;
+      }
+      const clear = now < 1;
+      if (m.transparent !== clear) {
+        m.transparent = clear;
+        m.needsUpdate = true;
+      }
+      m.opacity = now;
+    }
+  }
+
+  private weather(dt: number) {
+    const { bridge, map } = this.sim;
+    const look = SKY_LOOK[bridge.weather];
+    const room = this.roomAt(this.look.x, this.look.z);
+    this.rain.update(dt, look.rain, this.look.x, this.look.z, map, room);
+    // Ground soaks quickly and dries slowly
+    const soak = Math.min(1, look.rain * 1.6);
+    this.wet += (soak - this.wet) * Math.min(1, dt * (soak > this.wet ? 0.35 : 0.06));
+    this.world?.setWet(this.wet, this.horizon);
+    blow(this.time * (1 + look.rain));
+    soundFX.setRain(bridge.paused ? this.rain.amount * 0.35 : this.rain.amount * (room ? 0.55 : 1));
   }
 
   private placeMarks(dt: number) {
@@ -618,7 +680,7 @@ export class World3D {
       this.camera.lookAt(px - s, 1.34 - Math.tan(this.pitch), pz - c);
       return;
     }
-    this.look.lerp(new THREE.Vector3(px, 1.15, pz), Math.min(1, dt * 14));
+    this.look.lerp(new THREE.Vector3(px, 1.15, pz), 1 - Math.exp(-dt * 13));
     const room = this.roomAt(px, pz);
     // Indoors, look down into the room; its near walls are gone by then
     const pitch = room ? Math.max(this.pitch, 0.78) : this.pitch;
@@ -636,7 +698,10 @@ export class World3D {
     if (!room) for (const w of this.walls) test(w, w.height + 0.15);
     for (const b of this.sim.map.buildings) {
       if (room && b.x === room.x0 && b.y === room.z0) continue;
-      test({ x0: b.x * TILE_SIZE, y0: b.y * TILE_SIZE, x1: (b.x + b.w) * TILE_SIZE, y1: (b.y + b.h) * TILE_SIZE, height: 0, wall: true }, b.wallHeight + 1.6);
+      // Eaves reach past the walls, unless the player is standing under them
+      const out = p.x > (b.x - 0.9) * TILE_SIZE && p.x < (b.x + b.w + 0.9) * TILE_SIZE && p.y > (b.y - 0.9) * TILE_SIZE && p.y < (b.y + b.h + 0.9) * TILE_SIZE ? 0 : 0.8;
+      const ridge = b.wallHeight + Math.min(2.4, Math.min(b.w, b.h) * 0.26) + 0.5;
+      test({ x0: (b.x - out) * TILE_SIZE, y0: (b.y - out) * TILE_SIZE, x1: (b.x + b.w + out) * TILE_SIZE, y1: (b.y + b.h + out) * TILE_SIZE, height: 0, wall: true }, ridge);
     }
     const want = Math.max(1.5, this.distance * free);
     this.shownDistance += (want - this.shownDistance) * Math.min(1, dt * (want < this.shownDistance ? 16 : 3.5));
@@ -657,15 +722,29 @@ export class World3D {
     const t = this.lightReady ? Math.min(1, dt * 0.9) : 1;
     this.lightReady = true;
     const c = new THREE.Color();
-    this.sky.lerp(c.set(m.sky), t);
-    this.horizon.lerp(c.set(m.horizon), t);
+    const w = SKY_LOOK[this.sim.bridge.weather];
+    const slow = t === 1 ? 1 : dt * 0.6;
+    this.grey += (w.grey - this.grey) * slow;
+    this.heat += (w.heat - this.heat) * slow;
+    const { grey, heat } = this;
+    /** The same hour under cloud: its own brightness, with the colour gone. */
+    const overcast = (hex: number, dim: number) => {
+      c.set(hex);
+      const l = (c.r * 0.3 + c.g * 0.55 + c.b * 0.15) * dim;
+      return c.lerp(CLOUDED.setRGB(l * 0.93, l * 0.99, l * 1.07), grey * 0.88);
+    };
+    this.sky.lerp(overcast(m.sky, 0.78), t);
+    this.horizon.lerp(overcast(m.horizon, 0.72).lerp(HAZE, heat * 0.4), t);
     this.sun.color.lerp(c.set(m.sun), t);
-    this.sun.intensity += (m.sunPower - this.sun.intensity) * t;
-    this.hemi.color.lerp(c.set(m.ambient), t);
-    this.hemi.groundColor.lerp(c.set(m.ground), t);
-    this.hemi.intensity += (m.ambientPower - this.hemi.intensity) * t;
+    this.sun.intensity += (m.sunPower * (1 - grey * 0.78 + heat * 0.14) - this.sun.intensity) * t;
+    this.hemi.color.lerp(overcast(m.ambient, 0.95), t);
+    this.hemi.groundColor.lerp(overcast(m.ground, 0.95), t);
+    this.hemi.intensity += (m.ambientPower * (1 + grey * 0.12) - this.hemi.intensity) * t;
     this.lightFrom.lerp(new THREE.Vector3(...m.from), t);
-    (this.scene.fog as THREE.Fog).color.copy(this.horizon);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.copy(this.horizon);
+    fog.near = 34 - this.rain.amount * 20;
+    fog.far = 88 - this.rain.amount * 34;
     if (t === 1 || this.frames % 20 === 0) {
       const { position, color } = this.dome.geometry.attributes;
       for (let i = 0; i < position.count; i++) {
@@ -678,9 +757,11 @@ export class World3D {
     this.night += (night - this.night) * t;
     this.world?.setNight(this.night);
     this.stars.visible = this.night > 0.05;
-    this.stars.material.opacity = this.night * 0.9;
+    this.stars.material.opacity = this.night * 0.9 * (1 - grey);
     this.stars.position.copy(this.camera.position);
     (this.clouds.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = 0.85 - this.night * 0.7;
+    (this.clouds.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.color.setScalar(1 - grey * 0.34);
+    this.clouds.scale.set(1 + grey * 0.35, 1 - grey * 0.18, 1 + grey * 0.35);
     const inside = this.roomAt(this.look.x, this.look.z);
     this.nearLight.intensity = this.night * (inside ? 26 : 9);
     this.nearLight.position.set(this.look.x, 2.7, this.look.z);

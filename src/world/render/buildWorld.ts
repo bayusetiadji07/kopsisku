@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { ShelfStock } from '../../types/game';
 import { WALL_THICKNESS, wallRuns } from '../collision';
-import { Building, PROP_SIZE, Prop, Side, TILE_SIZE, WorldMap } from '../mapData';
+import { Building, Fittings, PROP_SIZE, Prop, Side, TILE_SIZE, WorldMap, isFitted } from '../mapData';
+import { plantLawn } from './greenery';
 import {
   BOX,
   Batch,
@@ -13,6 +14,7 @@ import {
   colorMat,
   glowTexture,
   groundMaterial,
+  puddleTexture,
   rounded,
   signTexture,
 } from './kit';
@@ -29,7 +31,7 @@ export interface BuiltWorld {
    */
   rooms: {
     roof: THREE.Group;
-    walls: { nx: number; nz: number; group: THREE.Group }[];
+    walls: { side: Side; nx: number; nz: number; group: THREE.Group }[];
     x0: number;
     z0: number;
     x1: number;
@@ -37,6 +39,10 @@ export interface BuiltWorld {
   }[];
   flag: THREE.Mesh | null;
   setStock: (stock: ShelfStock, capacity: number) => void;
+  /** Puts in what the co-op has bought. */
+  setFittings: (f: Fittings) => void;
+  /** 0 dry, 1 soaked: darker ground and puddles the colour of the sky. */
+  setWet: (amount: number, sky: THREE.Color) => void;
   /** 0 by day, 1 at night: street lamps and their pools of light. */
   setNight: (amount: number) => void;
 }
@@ -195,10 +201,10 @@ function propModel(p: Prop): Batch {
       break;
     case 'tree': {
       const k = 0.9 + ((p.x * 7 + p.y * 3) % 5) * 0.06;
-      b.add(new THREE.CylinderGeometry(0.13, 0.22, 1.5, 8), 0x8a5a34, 0, 0.75 * k, 0, 0, k);
+      b.add(new THREE.CylinderGeometry(0.13, 0.22, 1.5, 12), 0x8a5a34, 0, 0.75 * k, 0, 0, k);
       const leaf = [0x4f9a3d, 0x5cab47, 0x6dbb55, 0x458a36];
       [[0, 2.15, 0, 0.95], [0.62, 1.85, 0.2, 0.66], [-0.6, 1.9, -0.12, 0.7], [0.08, 1.85, 0.62, 0.64], [-0.1, 1.95, -0.6, 0.66], [0.05, 2.8, 0.05, 0.62]].forEach(
-        ([x, y, z, r], i) => b.add(LOWSPHERE, leaf[i % 4], x * k, y * k, z * k, i + p.x, r * k)
+        ([x, y, z, r], i) => b.leaves(leaf[i % 4], x * k, y * k, z * k, i + p.x, r * k)
       );
       break;
     }
@@ -212,7 +218,7 @@ function propModel(p: Prop): Batch {
       break;
     }
     case 'bush':
-      b.add(LOWSPHERE, 0x4f9a3d, 0, 0.3, 0, 0, [0.46, 0.38, 0.42]).add(LOWSPHERE, 0x63b04c, 0.24, 0.26, 0.12, 1, 0.27);
+      b.leaves(0x4f9a3d, 0, 0.3, 0, 0, [0.46, 0.38, 0.42]).leaves(0x63b04c, 0.24, 0.26, 0.12, 1, 0.27);
       for (const [x, y, z] of [[0.1, 0.62, 0.15], [-0.22, 0.52, 0.2], [0.34, 0.44, 0.25]]) b.add(SPHERE, 0xf472b6, x, y, z, 0, 0.06);
       break;
     case 'lamp':
@@ -280,6 +286,50 @@ function propModel(p: Prop): Batch {
     case 'dispenser':
       b.add(rounded(w, 0.95, d, 0.05), 0xf8fafc, 0, 0.48, 0).add(CYL, 0x7dd3fc, 0, 1.18, 0, 0, [0.17, 0.42, 0.17])
         .box(0x1e293b, 0.3, 0.2, 0.02, 0, 0.66, d / 2).box(0xdc2626, 0.05, 0.06, 0.06, -0.08, 0.7, d / 2 + 0.02).box(0x2563eb, 0.05, 0.06, 0.06, 0.08, 0.7, d / 2 + 0.02);
+      break;
+    case 'fridge':
+      b.add(rounded(w, 1.9, d, 0.05), 0xf1f5f9, 0, 0.95, 0).box(0x0f766e, w - 0.06, 0.26, 0.02, 0, 1.72, d / 2)
+        .box(0x0b3b4a, w - 0.14, 1.36, 0.02, 0, 0.86, d / 2 + 0.002).box(0xffffff, 0.03, 0.5, 0.04, w / 2 - 0.1, 0.95, d / 2 + 0.03);
+      for (let r = 0; r < 4; r++) {
+        b.box(0xcbd5e1, w - 0.16, 0.02, 0.03, 0, 0.26 + r * 0.33, d / 2 + 0.012);
+        for (let i = 0; i < 6; i++) b.add(CYL, GOODS[(i + r * 2) % 8], -0.29 + i * 0.115, 0.37 + r * 0.33, d / 2 + 0.012, 0, [0.036, 0.19, 0.022]);
+      }
+      break;
+    case 'freezer':
+      b.add(rounded(w, 0.82, d, 0.06), 0xf8fafc, 0, 0.41, 0).box(0x2563eb, w - 0.1, 0.2, 0.02, 0, 0.5, d / 2)
+        .box(0x7dd3fc, w - 0.14, 0.03, d - 0.14, 0, 0.83, 0).box(0xffffff, 0.04, 0.05, d - 0.1, 0, 0.84, 0);
+      for (let i = 0; i < 6; i++) b.add(CONE, GOODS[i], -0.45 + i * 0.18, 0.5, d / 2 + 0.02, 0, [0.045, 0.13, 0.02], Math.PI);
+      break;
+    case 'showcase':
+      b.add(rounded(w, 0.46, d, 0.04), WOOD, 0, 0.23, 0).box(0xe0f2fe, w - 0.06, 0.44, d - 0.06, 0, 0.7, 0).box(0xf1dfbd, w, 0.05, d, 0, 0.95, 0);
+      for (let i = 0; i < 5; i++) b.add(rounded(0.12, 0.15, 0.03, 0.02), GOODS[i + 1], -0.32 + i * 0.16, 0.62, d / 2 - 0.01).add(rounded(0.12, 0.12, 0.03, 0.02), GOODS[(i + 5) % 8], -0.32 + i * 0.16, 0.83, d / 2 - 0.01);
+      break;
+    case 'island':
+      b.add(rounded(w, 0.6, d, 0.05), WOOD, 0, 0.3, 0).add(rounded(w * 0.94, 0.08, d * 0.94, 0.03), 0xf1dfbd, 0, 0.62, 0).box(WOOD_DARK, w * 0.9, 0.3, 0.05, 0, 0.8, 0).box(0xf1dfbd, w * 0.9, 0.05, d * 0.5, 0, 0.95, 0);
+      for (const z of [-0.26, 0.26]) for (let i = 0; i < 7; i++) b.add(rounded(0.16, 0.18, 0.16, 0.03), GOODS[(i * 3 + (z > 0 ? 1 : 4)) % 8], -0.63 + i * 0.21, 0.75, z);
+      for (let i = 0; i < 6; i++) b.add(CYL, GOODS[(i * 5 + 2) % 8], -0.55 + i * 0.22, 1.05, 0, 0, [0.055, 0.17, 0.055]);
+      break;
+    case 'wall_shelf':
+      for (const y of [2.12, 2.46]) b.box(WOOD, 2.3, 0.05, 0.3, 0, y, 0);
+      for (let i = 0; i < 10; i++) b.add(rounded(0.17, 0.2, 0.2, 0.02), GOODS[(i * 3 + 1) % 8], -1 + i * 0.22, 2.25, 0).add(rounded(0.17, 0.16, 0.18, 0.02), GOODS[(i * 5 + 2) % 8], -1 + i * 0.22, 2.57, 0);
+      break;
+    case 'planter':
+      b.add(new THREE.CylinderGeometry(0.27, 0.2, 0.42, 20), 0xc2552d, 0, 0.21, 0).leaves(0x4f9a3d, 0, 0.62, 0, p.x, [0.32, 0.34, 0.32]);
+      for (let i = 0; i < 7; i++) b.add(SPHERE, i % 2 ? 0xfacc15 : 0xf472b6, Math.cos(i * 0.9) * 0.28, 0.66 + (i % 3) * 0.1, Math.sin(i * 0.9) * 0.28, 0, 0.06);
+      break;
+    case 'bunting': {
+      const colours = [0xdc2626, 0xfffbeb, 0x2563eb, 0xfbbf24, 0x16a34a];
+      for (let i = 0; i < 27; i++) {
+        const t = i / 26;
+        const y = 2.42 - Math.abs(Math.sin(t * Math.PI * 3)) * 0.2;
+        b.add(CONE, colours[i % 5], -5.2 + t * 10.4, y, 0, 0, [0.13, 0.27, 0.012], Math.PI).add(SPHERE, 0x7a4a26, -5.2 + t * 10.4, y + 0.14, 0, 0, [0.2, 0.014, 0.014]);
+      }
+      break;
+    }
+    case 'trophy':
+      b.add(rounded(w, 0.8, d, 0.04), WOOD_DARK, 0, 0.4, 0).add(CYL, 0x1f2937, 0, 0.86, 0, 0, [0.17, 0.12, 0.17]).add(CYL, 0xfbbf24, 0, 0.99, 0, 0, [0.04, 0.16, 0.04])
+        .add(new THREE.CylinderGeometry(0.19, 0.08, 0.3, 22), 0xfbbf24, 0, 1.2, 0).add(CYL, 0xfde68a, 0, 1.35, 0, 0, [0.2, 0.03, 0.2]);
+      for (const x of [-0.2, 0.2]) b.add(new THREE.TorusGeometry(0.085, 0.02, 8, 18), 0xfbbf24, x, 1.22, 0);
       break;
     case 'portal':
       b.add(CYL, 0xf59e0b, 0, 0.02, 0, 0, [0.85, 0.04, 0.85]).add(CYL, 0xfffbeb, 0, 0.035, 0, 0, [0.68, 0.04, 0.68]);
@@ -408,13 +458,13 @@ function buildHouse(b: Building, solid: Batch, root: THREE.Group, rooms: BuiltWo
     rb.add(CYL, b.wall, 0, y + 0.2, 0, 0, [1.05, 0.7, 1.05]).add(SPHERE, 0xfbbf24, 0, y + 0.6, 0, 0, [1.12, 1.15, 1.12])
       .add(CONE, 0xfbbf24, 0, y + 1.9, 0, 0, [0.12, 0.5, 0.12]).add(SPHERE, 0xfde68a, 0, y + 2.2, 0, 0, 0.1);
   }
-  roof.add(rb.mesh());
+  roof.add(rb.mesh(b.closed ? LIT : LIT.clone()));
   roof.position.set(b.x + b.w / 2, 0, b.y + b.h / 2);
   if (b.w < b.h) roof.rotation.y = Math.PI / 2;
   root.add(roof);
   const walls = (['n', 's', 'e', 'w'] as const).map((side) => {
     const group = new THREE.Group();
-    if (!sides[side].empty) group.add(sides[side].mesh());
+    if (!sides[side].empty) group.add(sides[side].mesh(LIT.clone()));
     root.add(group);
     return { side, nx: OUTWARD[side][0], nz: OUTWARD[side][1], group };
   });
@@ -430,7 +480,39 @@ function buildHouse(b: Building, solid: Batch, root: THREE.Group, rooms: BuiltWo
   const [sx, sz, ry] = face[b.sign.side];
   s.position.set(sx, H - 0.42, sz);
   s.rotation.y = ry;
+  // Under the eaves a sign is out of sight from above, so hang it on the edge
+  if ((b.sign.side === 's' || b.sign.side === 'n') === b.w >= b.h) {
+    const [ox, oz] = OUTWARD[b.sign.side];
+    s.position.set(sx + ox * (over - 0.02), H + 0.02, sz + oz * (over - 0.02));
+  }
   walls.find((w) => w.side === b.sign.side)!.group.add(s);
+}
+
+/** Shallow pools on the hard ground, which show only when it is wet. */
+function puddlesOn(map: WorldMap): THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
+  const hard = map.grounds.filter((g) => ['paving', 'road', 'court', 'track', 'soil'].includes(g.kind) && Math.min(g.w, g.h) > 1.4);
+  const indoors = (x: number, y: number) => map.buildings.some((b) => x > b.x - 0.8 && x < b.x + b.w + 0.8 && y > b.y - 0.8 && y < b.y + b.h + 0.8);
+  const spots: THREE.Matrix4[] = [];
+  let n = 1;
+  const r = () => Math.abs(Math.sin(n++ * 91.7) * 43758.5) % 1;
+  for (const g of hard) {
+    for (let i = 0; i < Math.ceil((g.w * g.h) / 24); i++) {
+      const size = 0.9 + r() * 1.3;
+      const x = g.x + 0.8 + r() * (g.w - 1.6);
+      const y = g.y + 0.8 + r() * (g.h - 1.6);
+      if (indoors(x, y)) continue;
+      spots.push(new THREE.Matrix4().makeRotationY(r() * 6.3).scale(new THREE.Vector3(size * 1.4, 1, size)).setPosition(x, 0.066 + (i % 5) * 0.0006, y));
+    }
+  }
+  const mesh = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: puddleTexture(), transparent: true, depthWrite: false }),
+    spots.length
+  );
+  spots.forEach((m, i) => mesh.setMatrixAt(i, m));
+  mesh.computeBoundingSphere();
+  mesh.visible = false;
+  return mesh;
 }
 
 export function buildWorld(map: WorldMap): BuiltWorld {
@@ -439,6 +521,7 @@ export function buildWorld(map: WorldMap): BuiltWorld {
 
   // Meadow running past the edge, so the map never ends in a cliff
   const pad = 40;
+  const outdoors: THREE.MeshLambertMaterial[] = [];
   const lawn = new THREE.Mesh(
     new THREE.PlaneGeometry(map.cols + pad * 2, map.rows + pad * 2),
     groundMaterial('grass', map.cols + pad * 2, map.rows + pad * 2)
@@ -446,14 +529,19 @@ export function buildWorld(map: WorldMap): BuiltWorld {
   lawn.rotation.x = -Math.PI / 2;
   lawn.position.set(map.cols / 2, 0, map.rows / 2);
   lawn.receiveShadow = true;
-  root.add(lawn);
+  root.add(lawn, plantLawn(map));
+  outdoors.push(lawn.material);
   map.grounds.forEach((g, i) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(g.w, g.h), groundMaterial(g.kind, g.w, g.h));
     m.rotation.x = -Math.PI / 2;
     m.position.set(g.x + g.w / 2, 0.008 + i * 0.0015, g.y + g.h / 2);
     m.receiveShadow = true;
     root.add(m);
+    outdoors.push(m.material);
   });
+
+  const puddles = puddlesOn(map);
+  root.add(puddles);
 
   const paint = new Batch();
   for (const g of map.grounds) {
@@ -526,6 +614,7 @@ export function buildWorld(map: WorldMap): BuiltWorld {
   const shelves: { key: keyof ShelfStock; mesh: THREE.InstancedMesh; slots: number }[] = [];
   let flag: THREE.Mesh | null = null;
   for (const p of map.props) {
+    if (p.needs) continue;
     chunk(p.x, p.y).append(propModel(p), p.x, 0, p.y, TURN[p.turn ?? 0]);
     if (p.kind === 'shelf' && p.stockKey) {
       const s = stockedShelf(p);
@@ -592,8 +681,43 @@ export function buildWorld(map: WorldMap): BuiltWorld {
   glow.visible = false;
   root.add(glow);
 
+  const DRY = new THREE.Color(0xffffff);
+  const SOAKED = new THREE.Color(0x8f959f);
+  let fitted: THREE.Mesh[] = [];
+
   return {
     root,
+    setFittings: (f) => {
+      for (const m of fitted) {
+        m.removeFromParent();
+        m.geometry.dispose();
+      }
+      fitted = [];
+      const inside = new Batch();
+      for (const p of map.props) {
+        if (!p.needs || !isFitted(p, f)) continue;
+        if (p.kind !== 'bunting') {
+          inside.append(propModel(p), p.x, 0, p.y, TURN[p.turn ?? 0]);
+          continue;
+        }
+        // Hung on the front wall, so it goes when that wall does
+        const m = new Batch().append(propModel(p), p.x, 0, p.y).mesh();
+        const shop = rooms.find((r) => p.x > r.x0 && p.x < r.x1 && p.y > r.z1 && p.y < r.z1 + 1.5);
+        (shop?.walls.find((w) => w.side === 's')?.group ?? root).add(m);
+        fitted.push(m);
+      }
+      if (!inside.empty) {
+        const m = inside.mesh();
+        root.add(m);
+        fitted.push(m);
+      }
+    },
+    setWet: (amount, sky) => {
+      for (const m of outdoors) m.color.copy(DRY).lerp(SOAKED, amount);
+      puddles.visible = amount > 0.03;
+      puddles.material.opacity = amount * 0.6;
+      puddles.material.color.copy(sky).lerp(DRY, 0.12);
+    },
     setNight: (amount) => {
       glow.visible = amount > 0.02;
       bulbMat.opacity = amount;

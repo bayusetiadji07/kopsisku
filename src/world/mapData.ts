@@ -92,7 +92,19 @@ export type PropKind =
   | 'whiteboard'
   | 'bath'
   | 'dispenser'
-  | 'portal';
+  | 'portal'
+  | 'fridge'
+  | 'freezer'
+  | 'showcase'
+  | 'island'
+  | 'wall_shelf'
+  | 'planter'
+  | 'bunting'
+  | 'trophy';
+
+/** What the co-op has bought, and the stage it has reached. */
+export type Fittings = Record<'rak' | 'kulkas' | 'etalase' | 'gudang' | 'stage', number>;
+export const NO_FITTINGS: Fittings = { rak: 0, kulkas: 0, etalase: 0, gudang: 0, stage: 1 };
 
 export interface Prop {
   kind: PropKind;
@@ -103,7 +115,11 @@ export interface Prop {
   /** Which stock a shelf displays. */
   stockKey?: 'alatTulis' | 'snack' | 'atribut';
   tint?: number;
+  /** Only there once the co-op has this much of it. */
+  needs?: { key: keyof Fittings; level: number };
 }
+
+export const isFitted = (p: Prop, f: Fittings) => !p.needs || f[p.needs.key] >= p.needs.level;
 
 /** Footprint in tiles facing south, and height. No entry: walk straight over. */
 export const PROP_SIZE: Partial<
@@ -143,6 +159,12 @@ export const PROP_SIZE: Partial<
   whiteboard: { w: 2.6, d: 0.15, h: 2 },
   bath: { w: 1.8, d: 1, h: 0.9 },
   dispenser: { w: 0.5, d: 0.5, h: 1.4 },
+  fridge: { w: 0.9, d: 0.7, h: 1.9 },
+  freezer: { w: 1.2, d: 0.7, h: 0.9 },
+  showcase: { w: 0.9, d: 0.6, h: 1 },
+  island: { w: 1.6, d: 0.8, h: 1 },
+  planter: { w: 0.6, d: 0.6, h: 0.9 },
+  trophy: { w: 0.6, d: 0.6, h: 1.4 },
 };
 
 export interface NpcSpawn {
@@ -339,6 +361,24 @@ export const SCHOOL_MAP: WorldMap = {
     { kind: 'shelf', x: 23.2, y: 6, turn: 1, stockKey: 'snack' },
     { kind: 'shelf', x: 22.4, y: 9.25, turn: 2, stockKey: 'atribut' },
     { kind: 'ledger_desk', x: 13.95, y: 8.2, turn: 3 },
+    // Perabot yang dibeli lewat Kembangkan
+    { kind: 'wall_shelf', x: 21.4, y: 2.46, needs: { key: 'rak', level: 1 } },
+    { kind: 'wall_shelf', x: 23.54, y: 6, turn: 1, needs: { key: 'rak', level: 2 } },
+    { kind: 'wall_shelf', x: 18, y: 2.46, needs: { key: 'rak', level: 3 } },
+    { kind: 'fridge', x: 13.8, y: 2.7, needs: { key: 'kulkas', level: 1 } },
+    { kind: 'fridge', x: 14.75, y: 2.7, needs: { key: 'kulkas', level: 2 } },
+    { kind: 'freezer', x: 16.2, y: 2.7, needs: { key: 'kulkas', level: 3 } },
+    { kind: 'showcase', x: 13.8, y: 5.2, needs: { key: 'etalase', level: 1 } },
+    { kind: 'island', x: 19.5, y: 5.4, needs: { key: 'etalase', level: 2 } },
+    { kind: 'island', x: 19.5, y: 7.2, needs: { key: 'etalase', level: 3 } },
+    { kind: 'boxes', x: 39.4, y: 5.2, needs: { key: 'gudang', level: 1 } },
+    { kind: 'boxes', x: 40.9, y: 5.2, turn: 2, needs: { key: 'gudang', level: 2 } },
+    { kind: 'boxes', x: 42.4, y: 5.2, needs: { key: 'gudang', level: 3 } },
+    // Tanda koperasi naik tahap
+    { kind: 'bunting', x: 18.5, y: 10.75, needs: { key: 'stage', level: 2 } },
+    { kind: 'planter', x: 16.4, y: 10.5, needs: { key: 'stage', level: 3 } },
+    { kind: 'planter', x: 21.6, y: 10.5, needs: { key: 'stage', level: 3 } },
+    { kind: 'trophy', x: 13.8, y: 6.6, needs: { key: 'stage', level: 4 } },
     // Ruang guru dan kelas
     { kind: 'desk', x: 4, y: 4.2 },
     { kind: 'desk', x: 8, y: 4.2 },
@@ -609,6 +649,13 @@ export function placeName(map: MapId, px: number, py: number): string {
   );
   if (inside) return 'Rumah';
   return y > 23.3 ? 'Kampung' : 'Sekolah';
+}
+
+/** The building whose roof covers this spot, if any. */
+export function roofOver(map: WorldMap, px: number, py: number): Building | undefined {
+  const x = px / TILE_SIZE;
+  const y = py / TILE_SIZE;
+  return map.buildings.find((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
 }
 
 export function getWorldMap(id: MapId): WorldMap {

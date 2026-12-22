@@ -2,7 +2,7 @@
  * The ending grade used to read `cash` alone, which meant the best ending
  * was reachable by grinding repeatable free-roam challenges while reading
  * every worked solution. These cases pin the rule that replaced it: the
- * ending is the LOWER of what the cash says and what the numeracy says.
+ * ending is the LOWEST of what the cash, the numeracy and the service say.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -16,11 +16,13 @@ const save = (
   cash: number,
   numeracyPoints: number,
   challengesSolved: number,
-  upgrades = { rak: 0, kulkas: 0, etalase: 0, gudang: 0 }
+  upgrades = { rak: 0, kulkas: 0, etalase: 0, gudang: 0 },
+  satisfaction = 4
 ) => ({
   cash,
   numeracyPoints,
   challengesSolved,
+  satisfaction,
   upgrades,
 });
 
@@ -90,6 +92,13 @@ describe('getEndingTier', () => {
     });
     expect(koperasiValue(invested)).toBe(320000);
     expect(getEndingTier(invested)).toBe('baik');
+  });
+
+  it('caps a rich, sharp player whose buyers are unhappy', () => {
+    const none = { rak: 0, kulkas: 0, etalase: 0, gudang: 0 };
+    expect(getEndingTier(save(900000, 600, 6, none, 3.5))).toBe('baik');
+    expect(getEndingTier(save(900000, 600, 6, none, 3.4))).toBe('cukup');
+    expect(getEndingTier(save(900000, 600, 6, none, 2.4))).toBe('pas_pasan');
   });
 
   it('does not credit upgrades that were never bought', () => {

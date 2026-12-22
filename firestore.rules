@@ -181,5 +181,36 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
     }
+
+    // The one collection anyone may read. It holds a name typed into the game
+    // and a result, and nothing that identifies the account beyond its id.
+    // Scores are worked out on the device, so these checks keep an entry
+    // plausible; they cannot prove it was earned.
+    function isValidLeaderEntry(data) {
+      return data.keys().size() == 7
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 18
+        && data.gradeLevel in [7, 8, 9]
+        && data.stage in [1, 2, 3, 4]
+        && data.points is int && data.points >= 0 && data.points <= 10000000
+        // 1000 for quality, plus one for every twenty points of practice
+        && data.score is int && data.score >= 0 && data.score <= 1001 + data.points / 20
+        && data.day is int && data.day >= 1 && data.day <= 3650
+        && data.updatedAt == request.time;
+    }
+
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if request.query.limit <= 20;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderEntry(incoming());
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderEntry(incoming())
+        && incoming().score >= existing().score;
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
   }
 }

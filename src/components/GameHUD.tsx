@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { BookOpen, HeartPulse, LucideIcon, Menu, Package, Star, Store, Wallet } from 'lucide-react';
+import { BookOpen, Cloud, CloudDrizzle, CloudRain, HeartPulse, LucideIcon, Menu, Moon, Package, Star, Store, Sun, ThermometerSun, Wallet } from 'lucide-react';
 import {
   ChapterNumber,
   PlayerProfile,
@@ -16,6 +16,7 @@ import {
   satisfactionMultiplier,
   stockPercent,
 } from '../utils/shopStock';
+import { WEATHER_LABEL, Weather } from '../utils/weather';
 import { MiniMap, SimRef } from './MiniMap';
 import { StudentFacePortrait } from './TitleArtwork';
 import { LOW, NEED_ICON, needColor } from './needIcons';
@@ -34,6 +35,10 @@ interface GameHUDProps {
   shelfCapacity: number;
   chapter: ChapterNumber;
   place: string;
+  weather: Weather;
+  /** How far the co-op has come, and what the next stage still asks. */
+  stageName: string;
+  nextGoal: string;
   habitsDone: number;
   /** Where the arrow is leading, when it is not the story. */
   guideLabel: string | null;
@@ -63,6 +68,8 @@ const PHASE_LABELS: Record<TimePhase, string> = {
   PULANG: 'Sore',
   MALAM: 'Malam',
 };
+
+const SKY: Record<Weather, LucideIcon> = { cerah: Sun, panas: ThermometerSun, berawan: Cloud, gerimis: CloudDrizzle, hujan: CloudRain };
 
 /** A ring that empties round its icon: five of them fit where one bar would. */
 function NeedRing({ id, label, value, size }: { id: (typeof NEEDS)[number]['id']; label: string; value: number; size: number }) {
@@ -134,6 +141,9 @@ export function GameHUD({
   shelfCapacity,
   chapter,
   place,
+  weather,
+  stageName,
+  nextGoal,
   habitsDone,
   guideLabel,
   activeStep,
@@ -150,6 +160,7 @@ export function GameHUD({
   const isIfp = displayDevice === 'ifp';
   const small = displayDevice === 'mobile' || isCompactHeight;
   const wide = !small;
+  const Sky = weather === 'cerah' && (timePhase === 'MALAM' || timePhase === 'SUBUH') ? Moon : SKY[weather];
   const mapWidth = small ? (isCompactHeight ? 88 : 96) : isIfp ? 208 : 168;
 
   // The shelves can now run down, so the player has to be able to see them
@@ -231,13 +242,13 @@ export function GameHUD({
           }`}
         >
           <span className={`block font-semibold text-amber-300 leading-tight ${isIfp ? 'text-sm' : 'text-xs'}`}>
-            {storyCompleted ? 'Tamat · mode bebas' : `Bab ${chapter}`}
+            {storyCompleted ? 'Tamat' : `Bab ${chapter}`} · Tahap {stageName}
           </span>
           {guideLabel ? (
             <span className={`block font-semibold leading-snug text-[#A7F3D0] ${isIfp ? 'text-base' : small ? 'text-xs' : 'text-sm'}`}>Menuju {guideLabel}</span>
           ) : (
             <span className={`font-semibold leading-snug ${isIfp ? 'block text-base' : small ? `text-xs ${isCompactHeight ? 'line-clamp-1' : 'line-clamp-2'}` : 'block text-sm'}`}>
-              {storyCompleted ? 'Terus kembangkan koperasi dan jaga kebiasaan baikmu.' : activeStep?.objective}
+              {storyCompleted ? nextGoal : activeStep?.objective}
             </span>
           )}
         </button>
@@ -250,6 +261,10 @@ export function GameHUD({
           <p className={`mt-1 rounded-lg bg-[#2C1E18]/90 text-[#FFFBF2] text-center font-semibold leading-tight ${isIfp ? 'py-1.5 text-base' : small ? 'py-1 text-[11px]' : 'py-1.5 text-sm'}`}>
             <span className="font-mono-num text-amber-300">{formatClock(timeMinutes)}</span> {PHASE_LABELS[timePhase]}
             <span className={small ? 'block' : ''}>{small ? '' : ' · '}Hari {day}</span>
+            <span className={`flex items-center justify-center gap-1 font-medium ${small ? 'text-[11px]' : isIfp ? 'text-sm' : 'text-xs'}`}>
+              <Sky className={isIfp ? 'w-5 h-5' : 'w-4 h-4'} aria-hidden="true" />
+              {WEATHER_LABEL[weather]}
+            </span>
             {!small && <span className="block text-xs font-medium">{place}</span>}
           </p>
         </div>

@@ -1,4 +1,5 @@
 import { InteractableType } from '../types/game';
+import type { Exposure } from './weather';
 
 /**
  * The student as a person: five conditions that run down through the day, and
@@ -77,9 +78,10 @@ export const SHOPS: Record<ShopId, { name: string; seller: string; open: [number
 };
 
 /** What the money box is for. Each one makes the days after it easier. */
-export type GoalId = 'botol' | 'buku' | 'sepatu';
+export type GoalId = 'botol' | 'payung' | 'buku' | 'sepatu';
 export const GOALS: { id: GoalId; label: string; price: number; perk: string }[] = [
   { id: 'botol', label: 'Botol minum', price: 20000, perk: 'Isi air gratis di kantin, haus datang lebih lambat' },
+  { id: 'payung', label: 'Payung', price: 12000, perk: 'Tidak kebasahan saat hujan' },
   { id: 'buku', label: 'Buku cerita', price: 35000, perk: 'Ceria bertahan lebih lama' },
   { id: 'sepatu', label: 'Sepatu sekolah', price: 75000, perk: 'Berjalan dan berlari lebih hemat stamina' },
 ];
@@ -134,14 +136,27 @@ const LONGEST_GAP = 180;
 
 const starved = (d: Diri) => d.needs.kenyang < 15 || d.needs.minum < 15;
 
-export function passTime(d: Diri, minutes: number): Diri {
+/** Rain wets whoever has no umbrella; fierce sun is thirsty work. */
+function weatherToll(d: Diri, sky?: Exposure) {
+  const toll = { minum: 1, bersih: 1, ceria: 1 };
+  if (!sky?.outside) return toll;
+  if (sky.weather === 'panas') return { minum: 1.6, bersih: 1.4, ceria: 1 };
+  if (d.owned.includes('payung')) return toll;
+  if (sky.weather === 'hujan') return { minum: 1, bersih: 6, ceria: 2.5 };
+  if (sky.weather === 'gerimis') return { minum: 1, bersih: 3, ceria: 1.5 };
+  return toll;
+}
+
+export function passTime(d: Diri, minutes: number, sky?: Exposure): Diri {
   const m = Math.min(LONGEST_GAP, Math.max(0, minutes));
   if (!m) return d;
+  // A clock that jumps means time spent on a task, not out in the weather
+  const toll = weatherToll(d, m <= 5 ? sky : undefined);
   return affect(d, {
     kenyang: -PER_MINUTE.kenyang * m,
-    minum: -PER_MINUTE.minum * m * (d.owned.includes('botol') ? 0.7 : 1),
-    bersih: -PER_MINUTE.bersih * m,
-    ceria: -PER_MINUTE.ceria * m * (d.owned.includes('buku') ? 0.6 : 1),
+    minum: -PER_MINUTE.minum * m * (d.owned.includes('botol') ? 0.7 : 1) * toll.minum,
+    bersih: -PER_MINUTE.bersih * m * toll.bersih,
+    ceria: -PER_MINUTE.ceria * m * (d.owned.includes('buku') ? 0.6 : 1) * toll.ceria,
     stamina: -PER_MINUTE.stamina * m * (starved(d) ? 3 : 1),
   });
 }

@@ -23,14 +23,17 @@ import {
   wallBetween,
 } from './collision';
 import {
+  Fittings,
   NpcSpawn,
   Side,
   TILE_SIZE,
   WorldMap,
   getWorldMap,
   toInteractable,
+  roofOver,
 } from './mapData';
-import { makeCrowd, nextSpot } from './crowd';
+import { Weather, isRain } from '../utils/weather';
+import { makeCrowd, nextSpot, shelterSpot } from './crowd';
 import { NavGrid, Point } from './navGrid';
 
 /** What the React side tells the world. */
@@ -60,6 +63,10 @@ export interface WorldBridge {
   warpSeq: number;
   /** Worn out: no running, and slower on the feet. */
   tired: boolean;
+  weather: Weather;
+  /** Owns an umbrella, and so carries it when it rains. */
+  umbrella: boolean;
+  fittings: Fittings;
 }
 
 /** What the world tells the React side. */
@@ -131,6 +138,9 @@ export function turnToward(from: number, to: number, maxStep: number): number {
   return from + Math.max(-maxStep, Math.min(maxStep, d));
 }
 
+/** How close passers-by come to anyone else, in pixels. */
+const ELBOW_ROOM = 24;
+
 /**
  * The world as rules: who is where, who is queueing, what is in reach.
  *
@@ -173,8 +183,7 @@ export class WorldSim {
 
   private loadMap(id: MapId, x: number, y: number) {
     this.map = getWorldMap(id);
-    this.solids = collectSolids(this.map);
-    this.grid = new NavGrid(this.map, this.solids);
+    this.layOut();
     this.stations = this.map.stations.map((s) => toInteractable(this.map, s));
     // An older save may stand where a wall or a shelf now is.
     const spot = this.grid.nearestFree(x, y) ?? {
@@ -223,6 +232,15 @@ export class WorldSim {
     this.events.push({ type: 'map' });
   }
 
+  private layOut() {
+    this.solids = collectSolids(this.map, this.bridge.fittings);
+    this.grid = new NavGrid(this.map, this.solids);
+  }
+
+  private get rain() {
+    return isRain(this.bridge.weather);
+  }
+
   sync(next: WorldBridge) {
     const prev = this.bridge;
     this.bridge = { ...next };
@@ -233,6 +251,17 @@ export class WorldSim {
       this.loadMap(next.mapId, next.playerX, next.playerY);
     } else if (next.timePhase !== prev.timePhase && next.timePhase === 'ISTIRAHAT') {
       this.reshuffleQueue();
+    }
+    if (Object.entries(next.fittings).some(([k, v]) => prev.fittings[k as keyof Fittings] !== v)) {
+      this.layOut();
+      this.stopTap();
+      const clear = this.grid.nearestFree(this.player.x, this.player.y);
+      if (clear && !this.grid.isFree(this.player.x, this.player.y)) Object.assign(this.player, clear);
+      for (const n of this.npcs) Object.assign(n, { path: [], goal: null });
+    }
+    if (isRain(next.weather) !== isRain(prev.weather)) {
+      // Everyone thinks again about where to be
+      for (const n of this.npcs) if (n.spawn.roams) Object.assign(n, { path: [], goal: null, waitTimer: Math.random() * 1.5 });
     }
     this.setAbsent();
     if (next.mapId === prev.mapId && next.warpSeq !== prev.warpSeq) {
@@ -262,7 +291,7 @@ export class WorldSim {
         n.absent = dark && Boolean(n.spawn.daytimeOnly);
         continue;
       }
-      const at = nextSpot(roams, timePhase);
+      const at = nextSpot(roams, timePhase, Math.random, this.rain);
       if (at && n.absent) Object.assign(n, this.around(at), { path: [], goal: null });
       n.absent = !at;
     }
@@ -390,7 +419,10 @@ export class WorldSim {
 
     this.updatePlayer(dt);
     for (const npc of this.npcs) this.updateNpc(npc, dt);
-    if (!paused) this.updateNearest();
+    if (!paused) {
+      this.keepApart(dt);
+      this.updateNearest();
+    }
 
     this.reportTimer += dt;
     if (this.reportTimer >= 1) {
@@ -573,12 +605,38 @@ export class WorldSim {
     }
   }
 
+  /** Passers-by step around everybody else instead of standing inside them. */
+  private keepApart(dt: number) {
+    const bodies = [this.player, ...this.npcs.filter((n) => !n.absent)];
+    for (const npc of this.npcs) {
+      if (!npc.spawn.roams || npc.absent) continue;
+      for (const other of bodies) {
+        if (other === npc) continue;
+        const dx = npc.x - other.x;
+        const dy = npc.y - other.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= ELBOW_ROOM) continue;
+        // A little sideways as well, so two people meeting head-on can pass
+        const angle = (d > 0.01 ? Math.atan2(dy, dx) : this.npcs.indexOf(npc)) + 0.6;
+        const step = Math.min(ELBOW_ROOM - d, 80 * dt);
+        const x = npc.x + Math.cos(angle) * step;
+        const y = npc.y + Math.sin(angle) * step;
+        if (this.grid.isFree(x, y)) Object.assign(npc, { x, y });
+        // The place is taken: standing next to it is close enough
+        if (npc.goal && Math.hypot(npc.goal.x - npc.x, npc.goal.y - npc.y) < TILE_SIZE * 1.5) {
+          Object.assign(npc, { path: [], goal: null, waitTimer: Math.max(npc.waitTimer, 2 + Math.random() * 5) });
+        }
+      }
+    }
+  }
+
   /** Drift about, and stop for a chat when the player stands close. */
   private updateRoamer(npc: SimNpc, dt: number) {
     const kind = npc.spawn.roams!;
     const person = kind === 'siswa' || kind === 'warga';
     const d = Math.hypot(this.player.x - npc.x, this.player.y - npc.y);
-    if (person && d < 62 && this.player.speed < 40) {
+    const wet = this.rain && kind === 'siswa' && !roofOver(this.map, npc.x, npc.y);
+    if (person && !wet && d < 62 && this.player.speed < 40) {
       npc.heading = turnToward(npc.heading, Math.atan2(this.player.x - npc.x, this.player.y - npc.y), dt * 6);
       return;
     }
@@ -587,14 +645,17 @@ export class WorldSim {
       return;
     }
     if (!npc.goal) {
-      const at = nextSpot(kind, this.bridge.timePhase);
+      const at =
+        this.rain && (kind === 'siswa' || kind === 'kucing')
+          ? shelterSpot(npc.x / TILE_SIZE, npc.y / TILE_SIZE, Boolean(roofOver(this.map, npc.x, npc.y)))
+          : nextSpot(kind, this.bridge.timePhase);
       if (!at) return;
       npc.path = [];
       const goal = this.around(at);
       this.walkTo(npc, goal, 0, 0);
       return;
     }
-    if (this.walkTo(npc, npc.goal, person ? 68 : 34, dt)) {
+    if (this.walkTo(npc, npc.goal, person ? (this.rain && kind === 'siswa' ? 118 : 68) : 34, dt)) {
       npc.goal = null;
       npc.waitTimer = 2 + Math.random() * 7;
     }

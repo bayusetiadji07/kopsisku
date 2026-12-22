@@ -11,9 +11,11 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   auth,
   deleteCloudSaveState,
+  leaveLeaderboard,
   saveGameStateToCloud,
   signInWithGoogle,
   signOutGoogle,
+  submitLeaderboard,
   subscribeCloudSave,
   syncUserProfileToCloud,
 } from './firebase';
@@ -30,7 +32,9 @@ import {
   TILE_SIZE,
   WHOLESALE_MAP,
   NpcSpawn,
+  getWorldMap,
   placeName,
+  roofOver,
 } from './world/mapData';
 import { WorldBridge, WorldSim } from './world/simulation';
 import {
@@ -88,6 +92,7 @@ import {
 } from './utils/numeracyEngine';
 import {
   generateBukuUtang,
+  generateDataCuaca,
   generateDataPengunjung,
   generateDiskonBertingkat,
   generateKasirLengkap,
@@ -111,6 +116,9 @@ import {
   nextBreak,
   spend,
 } from './utils/dayCycle';
+import { coopStage, levelCap, nextStage, targetsFor } from './utils/coop';
+import { WEATHER_LABEL, advice, demand, forecast, isRain, weatherAt, withDemand } from './utils/weather';
+import { hasJoined, rememberJoined, toLeaderEntry } from './utils/leaderboard';
 import { generateAmanah } from './utils/habitChallenges';
 import {
   EMPTY_LOG,
@@ -188,7 +196,7 @@ const STATION_JOBS: Partial<
   Record<InteractableType, (grade: GradeLevel) => ChallengeData>
 > = {
   npc_bu_tini: generateResepKantin,
-  npc_pak_budi: generateDataPengunjung,
+  npc_pak_budi: (grade) => (Math.random() < 0.5 ? generateDataCuaca(grade) : generateDataPengunjung(grade)),
   npc_bu_ijah: generateStrategiHarga,
   npc_bang_jali: generateDiskonBertingkat,
   obj_buku_utang: generateBukuUtang,
@@ -292,8 +300,16 @@ export default function App() {
   const lowRef = useRef<NeedId[]>([]);
   const [warpSeq, setWarpSeq] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [joinedBoard, setJoinedBoard] = useState(false);
+  const [boardVersion, setBoardVersion] = useState(0);
+  const overlayRef = useRef(false);
+  const [pendingEndingAfterDialog, setPendingEndingAfterDialog] = useState(false);
+  /** The highest stage already announced; null until a save is open. */
+  const stageRef = useRef<number | null>(null);
+  const demandRef = useRef('');
+  const skyRef = useRef<string | null>(null);
   /** The dark between one day and the next. */
-  const [dawn, setDawn] = useState<{ day: number; time: string; text: string } | null>(null);
+  const [dawn, setDawn] = useState<{ day: number; time: string; text: string; sky: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const [cashierFeedback, setCashierFeedback] = useState<{
@@ -471,6 +487,8 @@ export default function App() {
         setAuthError(
           'Popup login diblokir oleh browser. Izinkan popup lalu coba lagi.'
         );
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError('Login Google belum diaktifkan untuk alamat situs ini. Kamu tetap bisa bermain, progres tersimpan di perangkat ini.');
       } else {
         setAuthError('Gagal masuk dengan Google. Silakan coba lagi.');
       }
@@ -577,7 +595,13 @@ export default function App() {
     }
     const felt = feltRef.current;
     feltRef.current = { day: clockDay, time: clockTime };
-    if (felt?.day === clockDay && clockTime > felt.time) updateDiri((d) => passTime(d, clockTime - felt.time));
+    if (felt?.day !== clockDay || clockTime <= felt.time) return;
+    const at = latestSaveRef.current;
+    const sky = {
+      weather: weatherAt(clockDay, clockTime),
+      outside: Boolean(at) && !roofOver(getWorldMap(at!.currentMap), at!.playerX, at!.playerY),
+    };
+    updateDiri((d) => passTime(d, clockTime - felt.time, sky));
   }, [clockDay, clockTime, updateDiri]);
 
   // Say it once when something runs low, not on every tick after
@@ -609,7 +633,7 @@ export default function App() {
 
   useEffect(() => {
     if (!dawn) return;
-    const timer = window.setTimeout(() => setDawn(null), 2600);
+    const timer = window.setTimeout(() => setDawn(null), 6000);
     return () => window.clearTimeout(timer);
   }, [dawn]);
 
@@ -686,6 +710,8 @@ export default function App() {
       endingModalOpen
   );
 
+  overlayRef.current = isOverlayPaused;
+
   useEffect(() => {
     if (screen !== 'PLAYING' || isOverlayPaused) return;
     const onKey = (e: KeyboardEvent) => {
@@ -749,6 +775,7 @@ export default function App() {
               : `Kemarin ${done} dari 7 kebiasaan selesai. Hari baru, kesempatan baru.`
             : 'Kamu tidur terlalu larut dan bangun kesiangan. Malam ini coba tidur lebih awal.'
         } ${daySummary(diri)}`,
+        sky: [forecast(day + 1), advice(day + 1, diri.owned.includes('payung'))].filter(Boolean).join(' '),
       });
       soundFX.playNotification();
     },
@@ -766,6 +793,78 @@ export default function App() {
     setSave((prev) => (prev ? { ...prev, timeMinutes: atLeast(prev.timeMinutes, SCHOOL_OPENS) } : prev));
     setNotice('Kamu tiba di sekolah. Sekarang pukul 06.45, koperasi siap dibuka.');
   }, [place, save]);
+
+  const weather = save ? weatherAt(save.day, save.timeMinutes) : 'cerah';
+  const stage = save ? coopStage(save) : null;
+
+  // Say so when it starts to rain, and when it stops
+  useEffect(() => {
+    if (!playing) {
+      skyRef.current = null;
+      return;
+    }
+    const was = skyRef.current;
+    skyRef.current = weather;
+    if (was === null || was === weather) return;
+    if (isRain(weather) && !isRain(was as typeof weather)) {
+      setNotice(diri.owned.includes('payung') ? `${WEATHER_LABEL[weather]} turun. Payungmu siap dipakai.` : `${WEATHER_LABEL[weather]} turun. Berteduhlah supaya bajumu tidak basah.`);
+    } else if (isRain(was as typeof weather) && !isRain(weather)) setNotice('Hujan sudah reda.');
+    else if (weather === 'panas') setNotice('Matahari terik. Kamu lebih cepat haus di luar.');
+  }, [weather, playing, diri]);
+
+  // A new stage is news. Slipping back is not, and neither is climbing again.
+  useEffect(() => {
+    if (!playing || !stage) {
+      stageRef.current = null;
+      return;
+    }
+    if (stageRef.current === null || endingModalOpen) stageRef.current = Math.max(stageRef.current ?? 0, stage.id);
+    if (isOverlayPaused || stage.id <= stageRef.current) return;
+    stageRef.current = stage.id;
+    const next = nextStage(stage);
+    soundFX.playSuccess();
+    setDialogLines([
+      { speakerId: 'bu_rahma', speakerName: 'Bu Rahma', speakerRole: 'Guru Pembina Koperasi', expression: 'happy', text: `Koperasi kita naik ke tahap ${stage.name}! ${stage.about}` },
+      {
+        speakerId: 'bu_rahma', speakerName: 'Bu Rahma', speakerRole: 'Guru Pembina Koperasi', expression: 'happy',
+        text: next ? `${stage.opens} Berikutnya kita menuju tahap ${next.name}. Syaratnya ada di tombol Kembangkan.` : `${stage.opens} Tim penilai kabupaten sudah menunggu untuk membacakan hasilnya!`,
+      },
+    ]);
+    setPendingAdvanceAfterDialog(false);
+    setPendingChallengeAfterDialog(null);
+    setPendingEndingAfterDialog(!next);
+  }, [playing, stage, isOverlayPaused, endingModalOpen]);
+
+  // Sent at natural stopping points, not after every answer
+  const boardUid = authUser && authUser.emailVerified !== false ? authUser.uid : null;
+  useEffect(() => setJoinedBoard(boardUid ? hasJoined(boardUid) : false), [boardUid]);
+  const savedRef = useRef(savedOnDisk);
+  savedRef.current = savedOnDisk;
+  const boardDay = (save ?? savedOnDisk)?.day;
+  useEffect(() => {
+    const now = latestSaveRef.current ?? savedRef.current;
+    if (!boardUid || !joinedBoard || cloudLoading || !now) return;
+    submitLeaderboard(boardUid, toLeaderEntry(now))
+      .then(() => setBoardVersion((v) => v + 1))
+      .catch((err) => console.warn('Score not sent:', err));
+  }, [boardUid, joinedBoard, cloudLoading, boardDay, screen, endingModalOpen]);
+
+  const handleJoinBoard = (joined: boolean) => {
+    if (!boardUid) return;
+    rememberJoined(boardUid, joined);
+    setJoinedBoard(joined);
+    if (!joined) {
+      leaveLeaderboard(boardUid)
+        .then(() => setBoardVersion((v) => v + 1))
+        .catch((err) => {
+          // The name is still public, so the box must not claim otherwise
+          console.warn('Could not leave the board:', err);
+          rememberJoined(boardUid, true);
+          setJoinedBoard(true);
+          setAuthError('Namamu belum bisa dihapus dari papan peringkat. Coba lagi sebentar.');
+        });
+    }
+  };
 
   const handleStartNew = (
     name: string,
@@ -1064,6 +1163,7 @@ export default function App() {
       }
       if (id === 'npc_ibu') {
         const next = nextHabit(habitLog, day, timeMinutes);
+        const tip = advice(day, diri.owned.includes('payung'));
         setDialogLines([
           home(
             next
@@ -1075,6 +1175,7 @@ export default function App() {
           ...(!diri.plan && diri.dompet > 0
             ? [home('Uang sakumu sudah dibagi belum? Ketuk fotomu di pojok kiri atas, lalu tentukan untuk makan, keperluan, dan tabungan.')]
             : []),
+          home(`Kata radio, cuaca hari ini: ${forecast(day).charAt(0).toLowerCase()}${forecast(day).slice(1)}${tip ? ` ${tip}` : ''}`),
         ]);
         return;
       }
@@ -1089,7 +1190,7 @@ export default function App() {
         return;
       }
       if (id === 'obj_dispenser') {
-        const { price } = GOALS[0];
+        const { price } = GOALS.find((g) => g.id === 'botol')!;
         if (!diri.owned.includes('botol')) setNotice(`Kamu belum punya botol minum. Tabung Rp${price.toLocaleString('id-ID')} di celengan untuk membelinya.`);
         else if (diri.needs.minum > 92) setNotice('Botolmu masih penuh.');
         else care(1, 'Botolmu terisi penuh, gratis. Minum naik 50.', (d) => affect(d, { minum: 50 }));
@@ -1204,10 +1305,24 @@ export default function App() {
 
       // 5. Casual NPC Chats with expressions
       const hintLine = save.storyCompleted
-        ? 'Koperasi kita sudah sehat dan ramai! Kamu bisa melayani antrean atau cek Rekap CSV.'
+        ? 'Ayo terus kembangkan koperasi kita. Bu Rahma bisa menilainya lagi kapan saja.'
         : `Jangan lupa tujuan kita sekarang: ${activeStep?.objective ?? ''}`;
 
-      if (id === 'npc_bu_rahma') {
+      if (id === 'npc_bu_rahma' && save.storyCompleted) {
+        const next = nextStage(coopStage(save));
+        setChoice({
+          title: 'Bu Rahma',
+          subtitle: 'Guru Pembina Koperasi',
+          options: [
+            { label: 'Minta koperasi dinilai lagi', about: 'Rapat Anggota menilai keadaan koperasi sekarang.', run: () => setEndingModalOpen(true) },
+            {
+              label: next ? `Lihat syarat tahap ${next.name}` : 'Lihat tahap koperasi',
+              about: 'Membuka papan Kembangkan Koperasi.',
+              run: () => setUpgradeShopOpen(true),
+            },
+          ],
+        });
+      } else if (id === 'npc_bu_rahma') {
         setDialogLines([
           {
             speakerId: 'bu_rahma',
@@ -1267,6 +1382,11 @@ export default function App() {
     if (pendingAdvanceAfterDialog) {
       setPendingAdvanceAfterDialog(false);
       advanceStoryStep();
+      return;
+    }
+    if (pendingEndingAfterDialog) {
+      setPendingEndingAfterDialog(false);
+      setEndingModalOpen(true);
     }
   };
 
@@ -1287,15 +1407,17 @@ export default function App() {
     updateDiri((d) => buy(d, shop, cart) ?? d);
     setShopOpen(null);
     soundFX.playSuccess();
-    setNotice(firstTry ? 'Hitunganmu tepat! +20 poin numerasi.' : 'Belanja selesai. Hitungannya sudah benar.');
+    setNotice(firstTry ? 'Hitunganmu tepat! +100 poin numerasi.' : 'Belanja selesai. +40 poin numerasi.');
     setSave((prev) => {
       if (!prev) return prev;
       const s = prev.categoryStats.Bilangan;
-      const points = firstTry ? 20 : 5;
+      // Counted as one solved question, so the average stays an honest one
+      const points = firstTry ? 100 : 40;
       return {
         ...prev,
         timeMinutes: spend(prev.timeMinutes, 5),
         numeracyPoints: prev.numeracyPoints + points,
+        challengesSolved: prev.challengesSolved + 1,
         categoryStats: { ...prev.categoryStats, Bilangan: { attempts: s.attempts + (firstTry ? 1 : 2), correct: s.correct + 1, points: s.points + points } },
       };
     });
@@ -1304,7 +1426,7 @@ export default function App() {
   const handleBuyUpgrade = (key: UpgradeKey) => {
     setSave((prev) => {
       if (!prev) return prev;
-      const result = buyUpgrade(prev.cash, prev.upgrades, key);
+      const result = buyUpgrade(prev.cash, prev.upgrades, key, levelCap(prev));
       if (!result.ok) return prev;
       soundFX.playSuccess();
       return { ...prev, cash: result.cash, upgrades: result.upgrades };
@@ -1365,6 +1487,11 @@ export default function App() {
     const smile = data.stationKind === 'kasir' && !servesWell(diri) ? 0.5 : 1;
     if (smile < 1) setNotice('Pembeli melihatmu lesu. Mandi atau bersantai dulu agar pelayananmu ramah.');
     const cat = data.category;
+    const market = demand(weather, save.upgrades.kulkas);
+    if (data.stationKind === 'kasir' && market.note && demandRef.current !== `${save.day}${weather}`) {
+      demandRef.current = `${save.day}${weather}`;
+      if (smile === 1) setNotice(market.note);
+    }
 
     // Trigger coin particle burst + coin Web Audio SFX on every solved transaction!
     setCoinBurstSeq((s) => s + 1);
@@ -1393,13 +1520,14 @@ export default function App() {
       if (data.stationKind === 'kasir') {
         const sale = applyCashierSale(
           prev.stock,
-          saleDraw(prev.upgrades),
+          withDemand(saleDraw(prev.upgrades), market),
           capacity
         );
         nextStock = sale.stock;
         earned = saleEarnings(
           data.cashDeltaCorrect *
             earningsMultiplier(prev.upgrades) *
+            market.factor *
             satisfactionMultiplier(prev.satisfaction),
           sale.earningsFactor
         );
@@ -1462,6 +1590,8 @@ export default function App() {
       }
     } else if (data.stationKind !== 'event' && data.stationKind !== 'kebiasaan' && Math.random() < 0.25) {
       window.setTimeout(() => {
+        // Something else may have come up meanwhile, such as a new stage
+        if (overlayRef.current) return;
         soundFX.playNotification();
         setActiveChallenge({
           data: generateRandomEventChallenge(save.profile.gradeLevel),
@@ -1555,6 +1685,9 @@ export default function App() {
       coinBurstSeq,
       warpSeq,
       tired,
+      weather,
+      umbrella: diri.owned.includes('payung'),
+      fittings: { ...save.upgrades, stage: coopStage(save).id },
     };
   }, [
     save,
@@ -1568,6 +1701,8 @@ export default function App() {
     warpSeq,
     guide,
     tired,
+    weather,
+    diri.owned,
   ]);
 
   if (screen === 'TITLE' || !save || !bridgeState) {
@@ -1579,6 +1714,9 @@ export default function App() {
         authLoading={authLoading}
         cloudLoading={cloudLoading}
         authError={authError}
+        joinedBoard={joinedBoard}
+        boardVersion={boardVersion}
+        onJoinBoard={handleJoinBoard}
         displayPreference={displayPreference}
         displayDevice={displayDevice}
         onGoogleSignIn={() => {
@@ -1593,6 +1731,10 @@ export default function App() {
       />
     );
   }
+
+  const ahead = stage && nextStage(stage);
+  const missing = ahead && targetsFor(ahead.id, save).find((t) => !t.met);
+  const nextGoal = ahead && missing ? `${missing.now} dari ${missing.goal}. ${missing.label} untuk tahap ${ahead.name}` : 'Semua tahap tercapai. Pertahankan koperasimu.';
 
   return (
     <div className="relative w-full h-dvh overflow-hidden bg-[#1C1411]">
@@ -1630,6 +1772,9 @@ export default function App() {
         shelfCapacity={shelfCapacity(save.upgrades)}
         chapter={save.chapter}
         place={place}
+        weather={weather}
+        stageName={stage?.name ?? ''}
+        nextGoal={nextGoal}
         habitsDone={doneOn(habitLog, save.day).length}
         guideLabel={guide?.label ?? null}
         activeStep={activeStep}
@@ -1732,6 +1877,7 @@ export default function App() {
           <span className="font-display text-4xl font-bold">Hari ke-{dawn.day}</span>
           <span className="font-mono-num text-2xl text-amber-300">{dawn.time}</span>
           <span className="max-w-md text-base">{dawn.text}</span>
+          <span className="mt-2 max-w-md text-base text-[#BFDBFE]">{dawn.sky}</span>
         </button>
       )}
 
@@ -1811,7 +1957,7 @@ export default function App() {
         }}
       />
 
-      {/* 3-Tier Ending Screen based on cash health */}
+      {/* Rapat Anggota: the result, which can be asked for again later */}
       <EndingScreenModal
         open={endingModalOpen}
         save={save}
@@ -1825,6 +1971,10 @@ export default function App() {
         save={save}
         displayDevice={displayDevice}
         onBuy={handleBuyUpgrade}
+        onReview={() => {
+          setUpgradeShopOpen(false);
+          setEndingModalOpen(true);
+        }}
         onClose={() => setUpgradeShopOpen(false)}
       />
 

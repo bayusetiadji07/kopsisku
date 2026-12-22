@@ -14,6 +14,7 @@ import {
   TILE_SIZE,
   WHOLESALE_MAP,
   WorldMap,
+  NO_FITTINGS,
 } from '../src/world/mapData';
 import { NavGrid } from '../src/world/navGrid';
 import { WorldBridge, WorldSim } from '../src/world/simulation';
@@ -88,7 +89,7 @@ const base: WorldBridge = {
   timePhase: 'PAGI', day: 1, stock: { alatTulis: 50, snack: 50, atribut: 50 },
   shelfCapacity: 100, satisfaction: 4.5, activeTargetId: null, activeTargetMap: null,
   paused: false, queueTimerEnabled: true, cashierFeedbackSeq: 0, cashierFeedbackType: null,
-  deliveryAnimSeq: 0, coinBurstSeq: 0, warpSeq: 0, tired: false,
+  deliveryAnimSeq: 0, coinBurstSeq: 0, warpSeq: 0, tired: false, weather: 'cerah' as const, umbrella: false, fittings: NO_FITTINGS,
 };
 const callbacks = () => ({
   onNearestChange: vi.fn(), onInteract: vi.fn<(id: InteractableType) => void>(),

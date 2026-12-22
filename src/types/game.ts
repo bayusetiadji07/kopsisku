@@ -133,7 +133,7 @@ export interface CutsceneData {
   expression: CharacterExpression;
 }
 
-export type EndingTier = 'baik' | 'cukup' | 'pas_pasan';
+export type EndingTier = 'juara' | 'baik' | 'cukup' | 'pas_pasan';
 
 export interface QuestStep {
   id: string;

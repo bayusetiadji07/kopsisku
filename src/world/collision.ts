@@ -1,4 +1,4 @@
-import { PROP_SIZE, Prop, TILE_SIZE, WorldMap } from './mapData';
+import { Fittings, NO_FITTINGS, PROP_SIZE, Prop, isFitted, TILE_SIZE, WorldMap } from './mapData';
 
 /** An axis-aligned box in pixels. Height is in tiles, for the camera. */
 export interface Solid {
@@ -68,7 +68,7 @@ export function propFootprint(p: Prop): { w: number; d: number; h: number } | nu
   return p.turn === 1 || p.turn === 3 ? { w: s.d, d: s.w, h: s.h } : s;
 }
 
-export function collectSolids(map: WorldMap): Solid[] {
+export function collectSolids(map: WorldMap, fittings: Fittings = NO_FITTINGS): Solid[] {
   const out: Solid[] = [];
   for (const b of map.buildings) {
     if (b.closed) {
@@ -100,7 +100,7 @@ export function collectSolids(map: WorldMap): Solid[] {
     });
   }
   for (const p of map.props) {
-    const f = propFootprint(p);
+    const f = isFitted(p, fittings) && propFootprint(p);
     if (!f) continue;
     out.push({
       x0: (p.x - f.w / 2) * TILE_SIZE,

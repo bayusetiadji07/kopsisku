@@ -138,11 +138,13 @@ export interface PurchaseResult {
 export function buyUpgrade(
   cash: number,
   upgrades: UpgradeLevels,
-  key: UpgradeKey
+  key: UpgradeKey,
+  /** The co-op's stage may hold the level lower than the track's own top. */
+  cap: number = MAX_UPGRADE_LEVEL
 ): PurchaseResult {
   const level = clampLevel(upgrades[key]);
   const cost = nextUpgradeCost(level);
-  if (cost === null || cash < cost) {
+  if (cost === null || cash < cost || level >= cap) {
     return { ok: false, cash, upgrades };
   }
   return {

@@ -28,6 +28,10 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
@@ -532,5 +536,58 @@ describe('additional invariants', () => {
     await seedBothUsers();
     const db = verified(env, BOB).firestore();
     await assertFails(deleteDoc(doc(db, 'saves', ALICE)));
+  });
+});
+
+describe('leaderboard', () => {
+  const entry = (over: Record<string, unknown> = {}) => ({
+    name: 'Alya',
+    gradeLevel: 7,
+    stage: 2,
+    score: 640,
+    points: 800,
+    day: 3,
+    updatedAt: serverTimestamp(),
+    ...over,
+  });
+  const at = (ctx: ReturnType<typeof verified>, uid = ALICE) => doc(ctx.firestore(), 'leaderboard', uid);
+  const top = (ctx: { firestore: () => ReturnType<ReturnType<typeof verified>['firestore']> }, n: number) =>
+    getDocs(query(collection(ctx.firestore(), 'leaderboard'), orderBy('score', 'desc'), limit(n)));
+
+  it('lets a verified player post, improve and remove their own score', async () => {
+    const me = verified(env, ALICE);
+    await assertSucceeds(getDoc(at(me)));
+    await assertSucceeds(setDoc(at(me), entry()));
+    await assertSucceeds(setDoc(at(me), entry({ score: 700 })));
+    await assertSucceeds(deleteDoc(at(me)));
+  });
+
+  it('is readable by anyone, twenty rows at a time', async () => {
+    await assertSucceeds(setDoc(at(verified(env, ALICE)), entry()));
+    await assertSucceeds(top(env.unauthenticatedContext(), 20));
+    await assertFails(top(env.unauthenticatedContext(), 21));
+    await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), 'leaderboard')));
+  });
+
+  it('refuses a score for somebody else, or from an unverified account', async () => {
+    await assertFails(setDoc(at(verified(env, BOB), ALICE), entry()));
+    await assertFails(setDoc(at(unverified(env, ALICE)), entry()));
+    await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), 'leaderboard', ALICE), entry()));
+    await assertSucceeds(setDoc(at(verified(env, ALICE)), entry()));
+    await assertFails(deleteDoc(at(verified(env, BOB), ALICE)));
+    await assertFails(getDoc(at(verified(env, BOB), ALICE)));
+  });
+
+  it('refuses impossible scores, lower scores and extra fields', async () => {
+    const me = at(verified(env, ALICE));
+    await assertFails(setDoc(me, entry({ score: 1042 })));
+    await assertFails(setDoc(me, entry({ score: 640.5 })));
+    await assertFails(setDoc(me, entry({ email: 'uid_1@example.com' })));
+    await assertFails(setDoc(me, entry({ name: '' })));
+    await assertFails(setDoc(me, entry({ name: 'x'.repeat(19) })));
+    await assertFails(setDoc(me, entry({ stage: 5 })));
+    await assertFails(setDoc(me, entry({ updatedAt: CLIENT_FORGED_AT })));
+    await assertSucceeds(setDoc(me, entry({ score: 1041 })));
+    await assertFails(setDoc(me, entry({ score: 1040 })));
   });
 });
