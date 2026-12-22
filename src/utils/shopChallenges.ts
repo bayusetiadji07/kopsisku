@@ -973,3 +973,111 @@ export function generateKemasUlang(grade: GradeLevel): ChallengeData {
     ]
   );
 }
+
+/** A month of weather read off a chart, then used to stock the shelf. */
+export function generateDataCuaca(grade: GradeLevel): ChallengeData {
+  const days = grade === 7 ? 20 : grade === 8 ? 25 : 40;
+  const [rain, cloud] = pick(
+    grade === 7
+      ? [[4, 6], [8, 5], [12, 3]]
+      : grade === 8
+        ? [[10, 7], [5, 8], [15, 4]]
+        : [[14, 10], [18, 6], [6, 16]]
+  );
+  const share = (rain / days) * 100;
+  const ahead = grade === 9 ? 20 : 30;
+  const expected = (rain * ahead) / days;
+  const perDay = pick([3, 4, 5]);
+  const left = pick([2, 5, 6]);
+  const need = expected * perDay - left;
+  const buy = pick([8000, 10000]);
+  const sell = buy + pick([2000, 2500]);
+  const profit = expected * perDay * (sell - buy);
+
+  const steps: ChallengeStep[] = [
+    {
+      title: 'Persentase hari hujan',
+      prompt: `Dari ${days} hari, berapa persen yang hujan?`,
+      inputType: 'percent',
+      inputLabel: 'Hari hujan (%)',
+      inputPlaceholder: 'Contoh: 25',
+      unitSuffix: '%',
+      expectedAnswer: share,
+      hints: {
+        konsep: 'Persentase = bagian ÷ keseluruhan × 100. Bagiannya hari hujan, keseluruhannya semua hari yang dicatat.',
+        langkah: `Baca batang Hujan di grafik, lalu bagi dengan ${days} dan kalikan 100.`,
+        pembahasan: `${rain} ÷ ${days} × 100 = ${koma(share)}%.`,
+      },
+      explanation: `Hujan turun pada ${koma(share)}% hari yang dicatat.`,
+    },
+    {
+      title: 'Perkiraan ke depan',
+      prompt: `Kalau polanya sama, kira-kira berapa hari hujan dalam ${ahead} hari berikutnya?`,
+      inputType: 'number',
+      inputLabel: 'Perkiraan hari hujan',
+      inputPlaceholder: 'Contoh: 9',
+      unitSuffix: 'hari',
+      expectedAnswer: expected,
+      hints: {
+        konsep: 'Perkiraan = peluang × banyak hari. Peluangnya dari catatan tadi.',
+        langkah: `Hitung ${koma(share)}% dari ${ahead}.`,
+        pembahasan: `${koma(share)} ÷ 100 × ${ahead} = ${expected}.`,
+      },
+      explanation: `Sekitar ${expected} hari hujan. Ini perkiraan, bukan kepastian.`,
+    },
+    {
+      title: 'Stok jas hujan',
+      prompt: `Setiap hari hujan terjual ${perDay} jas hujan. Di rak masih ada ${left}. Berapa yang perlu dipesan?`,
+      inputType: 'number',
+      inputLabel: 'Pesanan jas hujan',
+      inputPlaceholder: 'Contoh: 20',
+      unitSuffix: 'buah',
+      expectedAnswer: need,
+      hints: {
+        konsep: 'Pesanan = kebutuhan − stok yang masih ada.',
+        langkah: `Kebutuhan = ${expected} hari × ${perDay} buah. Kurangi dengan ${left}.`,
+        pembahasan: `${expected} × ${perDay} = ${expected * perDay}. Lalu ${expected * perDay} − ${left} = ${need}.`,
+      },
+      explanation: `Pesan ${need} jas hujan.`,
+    },
+  ];
+  if (grade === 9) {
+    steps.push({
+      title: 'Perkiraan laba',
+      prompt: `Harga beli ${rp(buy)}, harga jual ${rp(sell)}. Berapa laba kalau semua kebutuhan ${expected * perDay} jas hujan terjual?`,
+      inputType: 'currency',
+      inputLabel: 'Perkiraan laba',
+      inputPlaceholder: 'Contoh: 60000',
+      expectedAnswer: profit,
+      hints: {
+        konsep: 'Laba = (harga jual − harga beli) × banyak barang.',
+        langkah: `Cari laba satu jas hujan dulu, lalu kalikan ${expected * perDay}.`,
+        pembahasan: `(${rp(sell)} − ${rp(buy)}) × ${expected * perDay} = ${rp(profit)}.`,
+      },
+      explanation: `Perkiraan labanya ${rp(profit)}.`,
+    });
+  }
+  return stepped(
+    {
+      id: 'data_cuaca',
+      category: 'Data',
+      stationKind: 'event',
+      stationTitle: 'Perpustakaan · Catatan Cuaca Pak Budi',
+      chapterLabel: 'Perpustakaan',
+      prompt: `Pak Budi mencatat cuaca selama ${days} hari. Pakai catatannya untuk menyiapkan stok jas hujan di koperasi.`,
+      contextData: [
+        { label: 'Lama pencatatan', value: `${days} hari` },
+        { label: 'Sisa jas hujan', value: `${left} buah` },
+      ],
+      chart: {
+        title: 'Banyak hari menurut cuaca', unit: '',
+        bars: [{ label: 'Cerah', value: days - rain - cloud }, { label: 'Berawan', value: cloud }, { label: 'Hujan', value: rain }],
+      },
+      cashDeltaCorrect: 12000,
+      cashDeltaWrong: 0,
+      satisfactionDeltaCorrect: 0.2,
+      satisfactionDeltaWrong: -0.05,
+    },
+    steps
+  );
+}

@@ -10,6 +10,7 @@ export interface EndingInputs {
   cash: number;
   numeracyPoints: number;
   challengesSolved: number;
+  satisfaction: number;
   upgrades: KoperasiUpgrades;
 }
 
@@ -37,7 +38,7 @@ const TIER_ORDER: EndingTier[] = ['pas_pasan', 'cukup', 'baik'];
  * The average only climbs by answering well.
  */
 export function numeracyAverage(save: EndingInputs): number {
-  return save.numeracyPoints / Math.max(1, save.challengesSolved);
+  return Math.min(100, save.numeracyPoints / Math.max(1, save.challengesSolved));
 }
 
 export function getNumeracyGrade(average: number): NumeracyGrade {
@@ -58,9 +59,15 @@ function tierFromNumeracy(grade: NumeracyGrade): EndingTier {
   return 'pas_pasan';
 }
 
+function tierFromService(satisfaction: number): EndingTier {
+  if (satisfaction >= 3.5) return 'baik';
+  if (satisfaction >= 2.5) return 'cukup';
+  return 'pas_pasan';
+}
+
 /**
- * The ending takes the LOWER of the two: a co-operative has to be both
- * solvent and well run. Cash alone used to decide this, which meant a
+ * The ending takes the LOWEST of the three: a co-operative has to be
+ * solvent, well run and liked by the people it serves. Cash alone used to decide this, which meant a
  * player could reach the best ending by grinding repeatable free-roam
  * challenges while reading every worked solution -- the opposite of what
  * the game is teaching.
@@ -71,6 +78,10 @@ export function getEndingTier(save: EndingInputs): EndingTier {
     getNumeracyGrade(numeracyAverage(save))
   );
   return TIER_ORDER[
-    Math.min(TIER_ORDER.indexOf(byCash), TIER_ORDER.indexOf(byNumeracy))
+    Math.min(
+      ...[byCash, byNumeracy, tierFromService(save.satisfaction)].map((t) =>
+        TIER_ORDER.indexOf(t)
+      )
+    )
   ];
 }

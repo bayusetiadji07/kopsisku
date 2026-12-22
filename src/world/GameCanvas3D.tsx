@@ -1,22 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
+import { RefObject, useEffect, useRef, useState } from 'react';
 import { Eye } from 'lucide-react';
 import { InteractableInfo, InteractableType } from '../types/game';
+import { NpcSpawn } from './mapData';
 import { World3D } from './render/World3D';
-import { WorldBridge, WorldCallbacks } from './simulation';
+import { WorldBridge, WorldCallbacks, WorldSim } from './simulation';
 
 interface GameCanvas3DProps {
   bridgeState: WorldBridge;
+  /** Filled in once the world runs, for the maps to read. */
+  simRef: RefObject<WorldSim | null>;
   joystickVector: { x: number; y: number };
   actionTriggerCount: number;
   onNearestChange: (info: InteractableInfo | null) => void;
-  onInteract: (id: InteractableType) => void;
-  onPlayerMove: (x: number, y: number) => void;
+  onInteract: (id: InteractableType, who?: NpcSpawn) => void;
+  onPlayerMove: (x: number, y: number, effort: number) => void;
   onDeliveryAnimPlayed: () => void;
   onCustomerWalkout: () => void;
 }
 
 export default function GameCanvas3D({
   bridgeState,
+  simRef,
   joystickVector,
   actionTriggerCount,
   ...callbacks
@@ -36,8 +40,8 @@ export default function GameCanvas3D({
     try {
       world = new World3D(hostRef.current, bridgeState, {
         onNearestChange: (info) => callbacksRef.current.onNearestChange(info),
-        onInteract: (id) => callbacksRef.current.onInteract(id),
-        onPlayerMove: (x, y) => callbacksRef.current.onPlayerMove(x, y),
+        onInteract: (id, who) => callbacksRef.current.onInteract(id, who),
+        onPlayerMove: (x, y, effort) => callbacksRef.current.onPlayerMove(x, y, effort),
         onDeliveryAnimPlayed: () => callbacksRef.current.onDeliveryAnimPlayed(),
         onCustomerWalkout: () => callbacksRef.current.onCustomerWalkout(),
       });
@@ -47,10 +51,12 @@ export default function GameCanvas3D({
       return;
     }
     worldRef.current = world;
+    simRef.current = world.sim;
     if (import.meta.env.DEV) Object.assign(window, { __koperasi3d: world });
     return () => {
       world.dispose();
       worldRef.current = null;
+      simRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -93,7 +99,7 @@ export default function GameCanvas3D({
           onClick={() => worldRef.current?.toggleView()}
           title="Ganti sudut pandang (V)"
           aria-label="Ganti sudut pandang kamera"
-          className="absolute right-3 top-1/2 z-20 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-xl border-2 border-[#FFFBF2]/80 bg-[#2C1E18]/70 text-[#FFFBF2] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+          className="absolute left-3 top-1/2 z-20 min-w-[44px] min-h-[44px] rounded-xl border-2 border-[#FFFBF2]/80 bg-[#2C1E18]/70 text-[#FFFBF2] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
         >
           <Eye className="w-5 h-5" />
         </button>

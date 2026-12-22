@@ -1,3 +1,5 @@
+import type { Look } from '../world/crowd';
+
 export type UniformId = 'smp-biru' | 'pramuka' | 'batik-hijau' | 'osis-merah';
 
 export type GradeLevel = 7 | 8 | 9;
@@ -55,7 +57,8 @@ export type CharacterId =
   | 'ibu'
   | 'pak_joko'
   | 'pak_rt'
-  | 'bu_nila';
+  | 'bu_nila'
+  | 'acak';
 
 export type InteractableType =
   | 'npc_bu_rahma'
@@ -87,6 +90,13 @@ export type InteractableType =
   | 'obj_bank_sampah'
   | 'npc_bu_nila'
   | 'obj_pojok_baca'
+  | 'obj_sofa'
+  | 'obj_kamar_mandi'
+  | 'obj_dispenser'
+  | 'obj_bangku_sekolah'
+  | 'obj_bangku_lapangan'
+  /** Someone from the day's random crowd. */
+  | `acak_${number}`
   | 'portal_to_wholesale'
   | 'portal_to_school';
 
@@ -107,6 +117,8 @@ export interface DialogLine {
   speakerRole: string;
   text: string;
   expression?: CharacterExpression;
+  /** Colours for someone from the random crowd. */
+  look?: Look;
 }
 
 export type ChapterNumber = 1 | 2 | 3 | 4 | 5 | 6;
@@ -121,7 +133,7 @@ export interface CutsceneData {
   expression: CharacterExpression;
 }
 
-export type EndingTier = 'baik' | 'cukup' | 'pas_pasan';
+export type EndingTier = 'juara' | 'baik' | 'cukup' | 'pas_pasan';
 
 export interface QuestStep {
   id: string;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { User } from 'firebase/auth';
 import {
   BarChart3,
@@ -34,6 +34,7 @@ import {
 } from '../types/game';
 import { DISPLAY_MODE_OPTIONS } from '../utils/displayMode';
 import { formatRupiah } from '../utils/storage';
+import { LeaderboardPanel } from './LeaderboardPanel';
 import {
   KoperasiJuaraLogo,
   KoperasiStallSvg,
@@ -43,6 +44,13 @@ import {
   UniformIcon,
 } from './TitleArtwork';
 
+const WIDE = '(min-width: 1024px)';
+const watchWide = (changed: () => void) => {
+  const mq = window.matchMedia(WIDE);
+  mq.addEventListener('change', changed);
+  return () => mq.removeEventListener('change', changed);
+};
+
 interface TitleScreenProps {
   existingSave: GameSaveState | null;
   authUser: User | null;
@@ -50,6 +58,9 @@ interface TitleScreenProps {
   authLoading: boolean;
   cloudLoading: boolean;
   authError: string | null;
+  joinedBoard: boolean;
+  boardVersion: number;
+  onJoinBoard: (joined: boolean) => void;
   displayPreference: DisplayPreference;
   displayDevice: ResolvedDevice;
   onGoogleSignIn: () => void;
@@ -138,6 +149,9 @@ export function TitleScreen({
   authLoading,
   cloudLoading,
   authError,
+  joinedBoard,
+  boardVersion,
+  onJoinBoard,
   displayPreference,
   displayDevice,
   onGoogleSignIn,
@@ -198,9 +212,18 @@ export function TitleScreen({
   };
 
   const isIfp = displayDevice === 'ifp';
+  // The panels sit in one of two places; mounting both would load the board twice
+  const wide = useSyncExternalStore(watchWide, () => window.matchMedia(WIDE).matches);
 
   const woodenSidebarPanels = (
     <div className="space-y-2.5 w-full">
+      <LeaderboardPanel
+        save={existingSave}
+        uid={authUser && authUser.emailVerified !== false ? authUser.uid : null}
+        joined={joinedBoard}
+        version={boardVersion}
+        onJoin={onJoinBoard}
+      />
       {/* Mode Tampilan Wooden Card */}
       <div className="wood-panel rounded-2xl p-3 text-white">
         <div className="wood-header-pill rounded-full px-3.5 py-1.5 text-center mb-2.5">
@@ -208,7 +231,7 @@ export function TitleScreen({
             Mode Tampilan
           </span>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-1 gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5">
           {DISPLAY_MODE_OPTIONS.map((opt) => {
             const active = displayPreference === opt.id;
             return (
@@ -216,14 +239,14 @@ export function TitleScreen({
                 key={opt.id}
                 type="button"
                 onClick={() => onChangeDisplayPreference(opt.id)}
-                className={`min-h-[42px] px-3.5 py-2 rounded-full flex items-center gap-2 text-[13px] sm:text-sm transition-transform active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 ${
+                className={`min-h-[42px] px-2.5 py-1.5 rounded-full flex items-center gap-1.5 text-[13px] transition-transform active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 ${
                   active
                     ? 'btn-glossy-gold text-[#2C1E18] font-extrabold'
                     : 'btn-glossy-navy text-white font-semibold'
                 }`}
               >
                 <DisplayModeIcon id={opt.id} />
-                <span className="truncate whitespace-nowrap">{opt.label}</span>
+                <span className="min-w-0 text-left leading-tight">{opt.label}</span>
               </button>
             );
           })}
@@ -248,7 +271,7 @@ export function TitleScreen({
           </li>
           <li className="flex items-center gap-2">
             <Keyboard className="w-[18px] h-[18px] text-amber-300 shrink-0" aria-hidden="true" />
-            <span className="leading-snug">E / Spasi : Interaksi / Aksi</span>
+            <span className="leading-snug">E / Spasi : Aksi, M : Peta, T : Uang saku</span>
           </li>
         </ul>
       </div>
@@ -296,10 +319,10 @@ export function TitleScreen({
 
             {/* Desktop/IFP Bottom Split: Wooden Cards (Left) + Mascots (Right) */}
             <div className="hidden lg:flex items-end gap-3 xl:gap-4 mt-auto pt-2">
-              <div className="w-[240px] xl:w-[256px] shrink-0">
-                {woodenSidebarPanels}
+              <div className="w-[256px] xl:w-[288px] shrink-0">
+                {wide && woodenSidebarPanels}
               </div>
-              <div className="flex-1 min-w-0 flex justify-center items-end">
+              <div className="sticky bottom-0 flex-1 min-w-0 flex justify-center items-end">
                 <StudentMascotsIllustration
                   selectedUniform={uniform}
                   selectedGender={gender}
@@ -313,7 +336,7 @@ export function TitleScreen({
             <div className="clipboard-board rounded-[26px] p-2.5 sm:p-3.5 relative mt-4 lg:mt-3">
               {/* Two Silver Binder Clamps at Top */}
               <div
-                className="pointer-events-none absolute -top-3.5 inset-x-10 flex justify-between px-4 sm:px-8 z-20"
+                className="pointer-events-none absolute -top-3.5 inset-x-10 hidden sm:flex justify-between px-4 sm:px-8 z-20"
                 aria-hidden="true"
               >
                 {[0, 1].map((ring) => (
@@ -496,7 +519,7 @@ export function TitleScreen({
                           {
                             id: 'female' as const,
                             label: 'Perempuan',
-                            subtitle: 'Rambut sebahu & rok lipit',
+                            subtitle: 'Berjilbab & rok panjang',
                           },
                           {
                             id: 'male' as const,
@@ -662,7 +685,7 @@ export function TitleScreen({
           </div>
 
           {/* Mobile/Tablet Wooden Panels below Clipboard */}
-          <div className="lg:hidden">{woodenSidebarPanels}</div>
+          {!wide && <div>{woodenSidebarPanels}</div>}
         </div>
       </div>
     </div>

@@ -23,6 +23,9 @@ export class Batch {
     rotX = 0,
     rotZ = 0
   ): this {
+    // Nobody can count the sides of an eye or a table leg
+    const widest = typeof scale === 'number' ? scale : Math.max(scale[0], scale[2], geo === SPHERE ? scale[1] : 0);
+    if (widest < 0.13) geo = geo === SPHERE ? SMALL_SPHERE : geo === CYL ? SMALL_CYL : geo;
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     for (const name of Object.keys(g.attributes)) {
       if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
@@ -48,6 +51,19 @@ export class Batch {
     return this.add(BOX, color, x, y, z, rotY, [w, h, d]);
   }
 
+  /** Foliage, shaded from dark undersides to sunlit tops. */
+  leaves(color: number, x: number, y: number, z: number, turn: number, r: number | [number, number, number]): this {
+    this.add(CLUMP, color, x, y, z, turn, r);
+    const g = this.parts[this.parts.length - 1];
+    const { position, color: c } = g.attributes;
+    const high = typeof r === 'number' ? r : r[1];
+    for (let i = 0; i < c.count; i++) {
+      const lit = 0.86 + 0.2 * ((position.getY(i) - y) / high);
+      c.setXYZ(i, c.getX(i) * lit, c.getY(i) * lit, c.getZ(i) * lit);
+    }
+    return this;
+  }
+
   /** Copy another batch in, moved and turned as a whole. */
   append(other: Batch, x: number, y: number, z: number, rotY = 0): this {
     const m = new THREE.Matrix4().makeRotationY(rotY).setPosition(x, y, z);
@@ -71,13 +87,35 @@ export class Batch {
   }
 }
 
+/** Rounder shapes and denser grass, except on phones. */
+export const FINE =
+  typeof window === 'undefined' ||
+  !(window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 700);
+const ROUND = FINE ? 22 : 14;
+
 export const BOX = new THREE.BoxGeometry(1, 1, 1);
-export const SPHERE = new THREE.SphereGeometry(1, 14, 10);
-export const LOWSPHERE = new THREE.IcosahedronGeometry(1, 1);
-export const CYL = new THREE.CylinderGeometry(1, 1, 1, 14);
-export const CONE = new THREE.ConeGeometry(1, 1, 14);
+export const SPHERE = new THREE.SphereGeometry(1, ROUND, FINE ? 15 : 10);
+const SMALL_SPHERE = new THREE.SphereGeometry(1, 10, 7);
+const SMALL_CYL = new THREE.CylinderGeometry(1, 1, 1, 10);
+export const LOWSPHERE = new THREE.IcosahedronGeometry(1, FINE ? 2 : 1);
+
+/** A clump of leaves: a ball with soft lumps, darker underneath. */
+const CLUMP = (() => {
+  const g = new THREE.IcosahedronGeometry(1, FINE ? 3 : 2);
+  const p = g.attributes.position;
+  const v = new THREE.Vector3();
+  const lump = (d: THREE.Vector3) => 1 + 0.075 * Math.sin(d.x * 7 + 1) * Math.sin(d.y * 6 + d.z * 5) + 0.05 * Math.sin(d.z * 11 + d.x * 4) * Math.cos(d.y * 9);
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    v.multiplyScalar(lump(v));
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  return g;
+})();
+export const CYL = new THREE.CylinderGeometry(1, 1, 1, ROUND);
+export const CONE = new THREE.ConeGeometry(1, 1, ROUND);
 export const rounded = (w: number, h: number, d: number, r = 0.06) =>
-  new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1));
+  new RoundedBoxGeometry(w, h, d, FINE && r > 0.075 ? 3 : r > 0.045 ? 2 : 1, Math.min(r, w / 2.1, h / 2.1, d / 2.1));
 
 export const LIT = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -101,7 +139,7 @@ function canvas(w: number, h: number) {
 function toTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
   return t;
 }
 
@@ -169,7 +207,10 @@ const speckle = (g: CanvasRenderingContext2D, s: number, colors: string[], n: nu
     // fixed pseudo-random spread, so the ground looks the same every visit
     const x = (Math.sin(i * 127.1) * 43758.5453) % 1;
     const y = (Math.sin(i * 311.7) * 24634.6345) % 1;
-    g.fillRect(Math.abs(x) * s, Math.abs(y) * s, size, size * 1.6);
+    const u = (size * s) / 256;
+    g.beginPath();
+    g.ellipse(Math.abs(x) * s, Math.abs(y) * s, u * 0.6, u * 0.8, i, 0, Math.PI * 2);
+    g.fill();
   }
 };
 
@@ -185,13 +226,59 @@ export function glowTexture(): THREE.CanvasTexture {
   return toTexture(c);
 }
 
+/** One pool with an uneven edge and a brighter rim where the sky catches it. */
+export function puddleTexture(): THREE.CanvasTexture {
+  const { c, g } = canvas(128, 128);
+  const outline = (grow: number) => {
+    g.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      const r = (44 + Math.sin(a * 2 + 0.6) * 9 + Math.sin(a * 3 + 2) * 5 + Math.sin(a * 5) * 2) * grow;
+      g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+    }
+    g.fill();
+  };
+  g.filter = 'blur(1.2px)';
+  g.fillStyle = 'rgba(255,255,255,0.85)';
+  outline(1);
+  g.globalCompositeOperation = 'destination-out';
+  g.filter = 'blur(5px)';
+  g.fillStyle = 'rgba(0,0,0,0.3)';
+  outline(0.8);
+  return toTexture(c);
+}
+
 const PAINT: Record<string, { tiles: number; paint: Painter }> = {
   grass: {
-    tiles: 4,
+    tiles: 8,
     paint: (g, s) => {
-      g.fillStyle = '#7fbf5a';
+      g.fillStyle = '#7dbd58';
       g.fillRect(0, 0, s, s);
-      speckle(g, s, ['#74b451', '#8bca65', '#6dab4b', '#96d26f'], 900, 3);
+      // Broad soft patches first, wrapped so the repeat has no seam
+      for (let i = 0; i < 26; i++) {
+        const x = (Math.abs(Math.sin(i * 12.9) * 4375.8) % 1) * s;
+        const y = (Math.abs(Math.sin(i * 78.2) * 2463.4) % 1) * s;
+        const r = s * (0.12 + (i % 5) * 0.03);
+        const tone = i % 2 ? '148,206,108' : '104,168,70';
+        for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) {
+          const soft = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+          soft.addColorStop(0, `rgba(${tone},0.42)`);
+          soft.addColorStop(1, `rgba(${tone},0)`);
+          g.fillStyle = soft;
+          g.fillRect(0, 0, s, s);
+        }
+      }
+      g.lineWidth = s / 340;
+      const tones = ['rgba(92,152,60,0.5)', 'rgba(160,216,118,0.5)', 'rgba(112,176,76,0.6)'];
+      for (let i = 0; i < 2600; i++) {
+        const x = (Math.abs(Math.sin(i * 127.1) * 43758.5) % 1) * s;
+        const y = (Math.abs(Math.sin(i * 311.7) * 24634.6) % 1) * s;
+        g.strokeStyle = tones[i % 3];
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + ((i % 5) - 2) * (s / 260), y - s / 90);
+        g.stroke();
+      }
     },
   },
   paving: {
@@ -204,7 +291,9 @@ const PAINT: Record<string, { tiles: number; paint: Painter }> = {
       for (let y = 0; y < n; y++)
         for (let x = 0; x < n; x++) {
           g.fillStyle = (x + y) % 2 ? '#e6dcc8' : '#e0d4bd';
-          g.fillRect(x * u + 1.5, y * u + 1.5, u - 3, u - 3);
+          g.beginPath();
+          g.roundRect(x * u + u * 0.02, y * u + u * 0.02, u * 0.96, u * 0.96, u * 0.06);
+          g.fill();
         }
     },
   },
@@ -255,7 +344,14 @@ const PAINT: Record<string, { tiles: number; paint: Painter }> = {
       g.fillRect(0, 0, s, s);
       g.fillStyle = '#5c9a3c';
       for (let y = 0; y < 8; y++)
-        for (let x = 0; x < 10; x++) g.fillRect((x + 0.4) * (s / 10), (y + 0.35) * (s / 8), 6, 13);
+        for (let x = 0; x < 10; x++) {
+          const [cx, cy] = [(x + 0.5) * (s / 10), (y + 0.6) * (s / 8)];
+          for (let k = -2; k <= 2; k++) {
+            g.beginPath();
+            g.ellipse(cx + k * s * 0.007, cy - s * 0.018, s * 0.005, s * 0.03, k * 0.28, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
     },
   },
   wood: {
@@ -310,8 +406,9 @@ export function groundMaterial(kind: string, w: number, h: number): THREE.MeshLa
   const { tiles, paint } = PAINT[kind];
   let c = grounds.get(kind);
   if (!c) {
-    const made = canvas(256, 256);
-    paint(made.g, 256);
+    const size = FINE ? 512 : 256;
+    const made = canvas(size, size);
+    paint(made.g, size);
     c = made.c;
     grounds.set(kind, c);
   }
@@ -328,11 +425,22 @@ export function disposeTree(root: THREE.Object3D) {
     if (!(o instanceof THREE.Mesh)) return;
     if (!SHARED.has(o.geometry)) o.geometry.dispose();
     if (o instanceof THREE.InstancedMesh) o.dispose();
-    for (const m of [o.material].flat() as THREE.MeshLambertMaterial[]) {
-      if (m === LIT || plain.get(m.color?.getHex()) === m) continue;
+    for (const m of [o.material].flat() as (THREE.Material & { map?: THREE.Texture | null; color?: THREE.Color })[]) {
+      if (m === LIT || m === footMat || (m.color && plain.get(m.color.getHex()) === m)) continue;
       m.map?.dispose();
       m.dispose();
     }
   });
 }
-const SHARED = new Set<THREE.BufferGeometry>([BOX, SPHERE, LOWSPHERE, CYL, CONE]);
+const DISC = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const SHARED = new Set<THREE.BufferGeometry>([BOX, SPHERE, LOWSPHERE, CYL, CONE, DISC]);
+
+/** The soft dark patch under anything that stands on the ground. */
+let footMat: THREE.MeshBasicMaterial | null = null;
+export function footShadow(size: number): THREE.Mesh {
+  footMat ??= new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0x1a1424, transparent: true, opacity: 0.5, depthWrite: false });
+  const m = new THREE.Mesh(DISC, footMat);
+  m.scale.set(size, 1, size);
+  m.position.y = 0.075;
+  return m;
+}

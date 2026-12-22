@@ -13,7 +13,7 @@ import { generateAmanah } from '../src/utils/habitChallenges';
 import {
   EMPTY_LOG, HABITS, HABIT_JOBS, closedNote, doneOn, healthyDayBonus, openTarget, nextHabit, parseLog, recordHabit, recordReading,
 } from '../src/utils/habits';
-import { HOME_WAKE, SCHOOL_MAP, TILE_SIZE, placeName } from '../src/world/mapData';
+import { HOME_WAKE, NO_FITTINGS, SCHOOL_MAP, TILE_SIZE, placeName } from '../src/world/mapData';
 import { WorldSim } from '../src/world/simulation';
 
 const GRADES: GradeLevel[] = [7, 8, 9];
@@ -133,7 +133,7 @@ it('puts the player back beside the bed without changing maps', () => {
     displayDevice: 'desktop' as const, playerName: 'Alya', timePhase: 'MALAM' as const, day: 1,
     stock: { alatTulis: 5, snack: 5, atribut: 5 }, shelfCapacity: 100, satisfaction: 4, activeTargetId: null,
     activeTargetMap: null, paused: false, queueTimerEnabled: true, cashierFeedbackSeq: 0, cashierFeedbackType: null,
-    deliveryAnimSeq: 0, coinBurstSeq: 0, warpSeq: 0,
+    deliveryAnimSeq: 0, coinBurstSeq: 0, warpSeq: 0, tired: false, weather: 'cerah' as const, umbrella: false, fittings: NO_FITTINGS,
   };
   const sim = new WorldSim(bridge, {
     onNearestChange: noop, onInteract: noop, onPlayerMove: noop, onDeliveryAnimPlayed: noop, onCustomerWalkout: noop,

@@ -5,6 +5,7 @@ import {
   PlayerGender,
   UniformId,
 } from '../types/game';
+import type { Look } from '../world/crowd';
 
 interface CharacterPortraitProps {
   characterId: CharacterId;
@@ -12,7 +13,11 @@ interface CharacterPortraitProps {
   gender?: PlayerGender;
   expression?: CharacterExpression;
   size?: number;
+  /** Colours of someone from the random crowd. */
+  look?: Look;
 }
+
+const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
 export function CharacterPortrait({
   characterId,
@@ -20,11 +25,23 @@ export function CharacterPortrait({
   gender = 'female',
   expression = 'normal',
   size = 76,
+  look,
 }: CharacterPortraitProps) {
   const playerUniform =
     UNIFORM_OPTIONS.find((u) => u.id === uniform) ?? UNIFORM_OPTIONS[0];
 
   const palette = (() => {
+    if (look)
+      return {
+        bg: '#E0F2FE',
+        skin: hex(look.skin),
+        hair: hex(look.hair),
+        shirt: hex(look.shirt),
+        accent: hex(look.accent),
+        hijab: look.hijab === undefined ? null : hex(look.hijab),
+        peci: Boolean(look.peci),
+        glasses: Boolean(look.glasses),
+      };
     switch (characterId) {
       case 'bu_rahma':
         return {
@@ -172,12 +189,13 @@ export function CharacterPortrait({
       case 'player':
       default:
         return {
-          bg: '#FEF3C7',
+          bg: '#A9D6E5',
           skin: '#F2C29B',
           hair: '#261A14',
           shirt: playerUniform.shirtHex,
           accent: playerUniform.accentHex,
-          hijab: null,
+          // The same white hijab the girl wears in the world
+          hijab: gender === 'female' ? '#EEEAFB' : null,
           peci: false,
           glasses: false,
         };
@@ -201,13 +219,16 @@ export function CharacterPortrait({
       <rect x="26" y="36" width="12" height="9" fill={palette.skin} />
       {/* Hijab Back if applicable */}
       {palette.hijab && (
-        <rect x="13" y="10" width="38" height="36" rx="14" fill={palette.hijab} />
+        <g fill={palette.hijab} stroke="#3E2723" strokeOpacity="0.35" strokeWidth="1.2">
+          <path d="M20 38 L44 38 L50 52 Q32 60 14 52 Z" />
+          <rect x="13" y="8" width="38" height="39" rx="17" />
+        </g>
       )}
       {/* Face */}
       <rect x="18" y="14" width="28" height="25" rx="8" fill={palette.skin} />
       {/* Hair or Hijab front */}
       {!palette.hijab && (
-        characterId === 'player' && gender === 'female' ? (
+        look?.skirt ? (
           <>
             <rect x="15" y="9" width="34" height="12" rx="6" fill={palette.hair} />
             <rect x="14" y="16" width="5" height="19" rx="2" fill={palette.hair} />

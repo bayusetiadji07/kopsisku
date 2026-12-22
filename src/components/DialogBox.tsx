@@ -92,6 +92,7 @@ export function DialogBox({
             uniform={playerUniform}
             gender={playerGender}
             expression={currentLine.expression ?? 'normal'}
+            look={currentLine.look}
             size={isIfp ? 92 : 68}
           />
 

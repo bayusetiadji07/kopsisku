@@ -1,4 +1,5 @@
 import { InteractableInfo, InteractableType, MapId } from '../types/game';
+import type { Look, RoamKind } from './crowd';
 
 /**
  * World layout, in tiles. Logic and saves use pixels (tile * TILE_SIZE) and
@@ -89,7 +90,21 @@ export type PropKind =
   | 'rug'
   | 'goal'
   | 'whiteboard'
-  | 'portal';
+  | 'bath'
+  | 'dispenser'
+  | 'portal'
+  | 'fridge'
+  | 'freezer'
+  | 'showcase'
+  | 'island'
+  | 'wall_shelf'
+  | 'planter'
+  | 'bunting'
+  | 'trophy';
+
+/** What the co-op has bought, and the stage it has reached. */
+export type Fittings = Record<'rak' | 'kulkas' | 'etalase' | 'gudang' | 'stage', number>;
+export const NO_FITTINGS: Fittings = { rak: 0, kulkas: 0, etalase: 0, gudang: 0, stage: 1 };
 
 export interface Prop {
   kind: PropKind;
@@ -100,7 +115,11 @@ export interface Prop {
   /** Which stock a shelf displays. */
   stockKey?: 'alatTulis' | 'snack' | 'atribut';
   tint?: number;
+  /** Only there once the co-op has this much of it. */
+  needs?: { key: keyof Fittings; level: number };
 }
+
+export const isFitted = (p: Prop, f: Fittings) => !p.needs || f[p.needs.key] >= p.needs.level;
 
 /** Footprint in tiles facing south, and height. No entry: walk straight over. */
 export const PROP_SIZE: Partial<
@@ -138,6 +157,14 @@ export const PROP_SIZE: Partial<
   sofa: { w: 2.2, d: 0.8, h: 0.9 },
   goal: { w: 0.7, d: 2.6, h: 1.6 },
   whiteboard: { w: 2.6, d: 0.15, h: 2 },
+  bath: { w: 1.8, d: 1, h: 0.9 },
+  dispenser: { w: 0.5, d: 0.5, h: 1.4 },
+  fridge: { w: 0.9, d: 0.7, h: 1.9 },
+  freezer: { w: 1.2, d: 0.7, h: 0.9 },
+  showcase: { w: 0.9, d: 0.6, h: 1 },
+  island: { w: 1.6, d: 0.8, h: 1 },
+  planter: { w: 0.6, d: 0.6, h: 0.9 },
+  trophy: { w: 0.6, d: 0.6, h: 1.4 },
 };
 
 export interface NpcSpawn {
@@ -151,6 +178,9 @@ export interface NpcSpawn {
   joinsBreakQueue?: boolean;
   /** Home before dark: not out at dawn or at night. */
   daytimeOnly?: boolean;
+  /** Wanders between places that suit the hour. See crowd.ts. */
+  roams?: RoamKind;
+  look?: Look;
 }
 
 export interface Fence {
@@ -185,7 +215,7 @@ const TEAL = 0x12807a;
 
 export const SCHOOL_MAP: WorldMap = {
   id: 'school',
-  title: 'SMP Harapan Nusantara',
+  title: 'SMPN 3 Besuki',
   cols: 62,
   rows: 62,
   spawn: { x: 17.5, y: 21 },
@@ -282,13 +312,14 @@ export const SCHOOL_MAP: WorldMap = {
       sign: { text: 'KOS PUTRA', bg: '#1E3A8A', side: 'n' },
     },
     {
-      id: 'rumahku', x: 3, y: 51, w: 12, h: 9, wallHeight: 2.8,
+      id: 'rumahku', x: 3, y: 51, w: 15, h: 9, wallHeight: 2.8,
       wall: 0xfdeccb, trim: 0x0f766e, roof: 0xb9502f, floor: 'terrazzo',
       doors: [{ side: 'n', from: 8, to: 10 }],
       partitions: [
         { x1: 3, y1: 55.6, x2: 6.4, y2: 55.6 },
         { x1: 8, y1: 55.6, x2: 10.2, y2: 55.6 },
-        { x1: 12, y1: 55.6, x2: 15, y2: 55.6 },
+        { x1: 12, y1: 55.6, x2: 18, y2: 55.6 },
+        { x1: 15, y1: 57.7, x2: 15, y2: 60 },
         { x1: 9.2, y1: 55.6, x2: 9.2, y2: 60 },
       ],
       partitionHeight: 1.2,
@@ -330,6 +361,24 @@ export const SCHOOL_MAP: WorldMap = {
     { kind: 'shelf', x: 23.2, y: 6, turn: 1, stockKey: 'snack' },
     { kind: 'shelf', x: 22.4, y: 9.25, turn: 2, stockKey: 'atribut' },
     { kind: 'ledger_desk', x: 13.95, y: 8.2, turn: 3 },
+    // Perabot yang dibeli lewat Kembangkan
+    { kind: 'wall_shelf', x: 21.4, y: 2.46, needs: { key: 'rak', level: 1 } },
+    { kind: 'wall_shelf', x: 23.54, y: 6, turn: 1, needs: { key: 'rak', level: 2 } },
+    { kind: 'wall_shelf', x: 18, y: 2.46, needs: { key: 'rak', level: 3 } },
+    { kind: 'fridge', x: 13.8, y: 2.7, needs: { key: 'kulkas', level: 1 } },
+    { kind: 'fridge', x: 14.75, y: 2.7, needs: { key: 'kulkas', level: 2 } },
+    { kind: 'freezer', x: 16.2, y: 2.7, needs: { key: 'kulkas', level: 3 } },
+    { kind: 'showcase', x: 13.8, y: 5.2, needs: { key: 'etalase', level: 1 } },
+    { kind: 'island', x: 19.5, y: 5.4, needs: { key: 'etalase', level: 2 } },
+    { kind: 'island', x: 19.5, y: 7.2, needs: { key: 'etalase', level: 3 } },
+    { kind: 'boxes', x: 39.4, y: 5.2, needs: { key: 'gudang', level: 1 } },
+    { kind: 'boxes', x: 40.9, y: 5.2, turn: 2, needs: { key: 'gudang', level: 2 } },
+    { kind: 'boxes', x: 42.4, y: 5.2, needs: { key: 'gudang', level: 3 } },
+    // Tanda koperasi naik tahap
+    { kind: 'bunting', x: 18.5, y: 10.75, needs: { key: 'stage', level: 2 } },
+    { kind: 'planter', x: 16.4, y: 10.5, needs: { key: 'stage', level: 3 } },
+    { kind: 'planter', x: 21.6, y: 10.5, needs: { key: 'stage', level: 3 } },
+    { kind: 'trophy', x: 13.8, y: 6.6, needs: { key: 'stage', level: 4 } },
     // Ruang guru dan kelas
     { kind: 'desk', x: 4, y: 4.2 },
     { kind: 'desk', x: 8, y: 4.2 },
@@ -342,6 +391,7 @@ export const SCHOOL_MAP: WorldMap = {
     { kind: 'food_stall', x: 30.5, y: 3.6 },
     { kind: 'canteen_table', x: 27.8, y: 6.2 },
     { kind: 'canteen_table', x: 33.2, y: 6.2 },
+    { kind: 'dispenser', x: 34.3, y: 2.7 },
     // Gudang
     { kind: 'pallet_rack', x: 39.2, y: 2.95 },
     { kind: 'pallet_rack', x: 42.9, y: 2.95 },
@@ -398,7 +448,8 @@ export const SCHOOL_MAP: WorldMap = {
     { kind: 'bed', x: 4.1, y: 58.55 }, { kind: 'nightstand', x: 5.3, y: 59.5 },
     { kind: 'desk', x: 7.8, y: 59.3, turn: 2 },
     { kind: 'dining_table', x: 11.4, y: 57.7 }, { kind: 'stove', x: 13, y: 59.45, turn: 2 },
-    { kind: 'bush', x: 6.6, y: 50.4 }, { kind: 'bush', x: 11.4, y: 50.4 }, { kind: 'cart', x: 16.7, y: 53 },
+    { kind: 'bush', x: 6.6, y: 50.4 }, { kind: 'bush', x: 11.4, y: 50.4 }, { kind: 'cart', x: 14.6, y: 50.2 },
+    { kind: 'bath', x: 16.8, y: 59.3, turn: 2 }, { kind: 'boxes', x: 17, y: 51.9 },
     // Musala
     { kind: 'rug', x: 21, y: 55.6, tint: 0x166534 }, { kind: 'rug', x: 23, y: 55.6, tint: 0x166534 },
     { kind: 'rug', x: 25, y: 55.6, tint: 0x166534 }, { kind: 'bookshelf', x: 20.5, y: 57.4, turn: 2 },
@@ -413,13 +464,13 @@ export const SCHOOL_MAP: WorldMap = {
     { kind: 'lamp', x: 6, y: 45.7 }, { kind: 'lamp', x: 20, y: 45.7 }, { kind: 'lamp', x: 34, y: 45.7 },
     { kind: 'lamp', x: 48, y: 45.7 }, { kind: 'lamp', x: 60, y: 45.7 }, { kind: 'lamp', x: 16.6, y: 37.6 },
     { kind: 'bench', x: 50, y: 44.4 }, { kind: 'bench', x: 54, y: 44.4 },
-    { kind: 'tree', x: 52, y: 44 }, { kind: 'tree', x: 57.4, y: 44.2 }, { kind: 'tree', x: 17, y: 56.6 },
+    { kind: 'tree', x: 52, y: 44 }, { kind: 'tree', x: 57.4, y: 44.2 }, { kind: 'tree', x: 18.5, y: 60.7 },
     { kind: 'tree', x: 28.6, y: 57 }, { kind: 'tree', x: 45.6, y: 60.6 }, { kind: 'tree', x: 60.6, y: 52 },
     { kind: 'palm', x: 1.4, y: 53 }, { kind: 'palm', x: 1.6, y: 59 }, { kind: 'palm', x: 60.8, y: 59.4 }, { kind: 'palm', x: 22, y: 60.4 },
     { kind: 'portal', x: 60.4, y: 15.5 },
   ],
   signs: [
-    { text: 'SMP HARAPAN NUSANTARA', x: 18, y: 23.3, bg: '#1E3A8A' },
+    { text: 'SMPN 3 BESUKI', x: 18, y: 23.3, bg: '#1E3A8A' },
     { text: 'KE GROSIR PAK DARTO →', x: 58.6, y: 13.3, bg: '#D97706' },
     { text: 'KEBUN SEKOLAH', x: 43, y: 18.5, bg: '#3F6212' },
     { text: 'PARKIR SEPEDA', x: 54, y: 17.7, bg: '#475569' },
@@ -494,10 +545,10 @@ export const SCHOOL_MAP: WorldMap = {
     { id: 'npc_bu_rahma', label: 'Bu Rahma', action: 'Bicara dengan Bu Rahma', x: 15.4, y: 11 },
     { id: 'npc_sari', label: 'Sari', action: 'Bicara dengan Sari', x: 16.4, y: 4 },
     { id: 'npc_dimas', label: 'Dimas (Ketua OSIS)', action: 'Bicara dengan Dimas', x: 13.5, y: 15.5 },
-    { id: 'npc_bu_tini', label: 'Bu Tini (Kantin)', action: 'Bantu Resep Bu Tini', x: 30.5, y: 4.3 },
+    { id: 'npc_bu_tini', label: 'Bu Tini (Kantin)', action: 'Makan atau Bantu Bu Tini', x: 30.5, y: 4.3 },
     { id: 'npc_pak_budi', label: 'Pak Budi (Perpustakaan)', action: 'Baca Data dengan Pak Budi', x: 57.6, y: 5.4 },
-    { id: 'npc_bu_ijah', label: 'Bu Ijah (Warung)', action: 'Atur Harga dengan Bu Ijah', x: 9.6, y: 33.2 },
-    { id: 'npc_bang_jali', label: 'Bang Jali (Pasar)', action: 'Tawar-menawar dengan Bang Jali', x: 50, y: 32.7 },
+    { id: 'npc_bu_ijah', label: 'Bu Ijah (Warung)', action: 'Belanja atau Bantu Bu Ijah', x: 9.6, y: 33.2 },
+    { id: 'npc_bang_jali', label: 'Bang Jali (Pasar)', action: 'Jajan atau Bantu Bang Jali', x: 50, y: 32.7 },
     { id: 'obj_kasir', label: 'Meja Kasir Koperasi', action: 'Buka Meja Kasir', x: 15.5, y: 5.6 },
     { id: 'obj_papan_harga', label: 'Papan Harga', action: 'Periksa Papan Harga', x: 18, y: 3 },
     { id: 'obj_rak_tulis', label: 'Rak Alat Tulis', action: 'Periksa Rak Alat Tulis', x: 21.4, y: 3.3 },
@@ -511,13 +562,18 @@ export const SCHOOL_MAP: WorldMap = {
     { id: 'obj_alarm', label: 'Jam Weker', action: 'Susun Jadwal Pagi', x: 5.5, y: 58.9 },
     { id: 'obj_kasur', label: 'Tempat Tidur', action: 'Tidur', x: 5.1, y: 57.4 },
     { id: 'obj_meja_belajar', label: 'Meja Belajar', action: 'Tutup Buku Kas Harian', x: 7.8, y: 58.4 },
-    { id: 'obj_meja_makan', label: 'Meja Makan', action: 'Sarapan dan Baca Label Gizi', x: 11.4, y: 56.8 },
+    { id: 'obj_meja_makan', label: 'Meja Makan', action: 'Makan dan Minum', x: 11.4, y: 56.8 },
     { id: 'npc_ibu', label: 'Ibu', action: 'Bicara dengan Ibu', x: 13.6, y: 57.4 },
     { id: 'obj_ibadah', label: 'Sudut Doa', action: 'Beribadah', x: 13.2, y: 53.2 },
     { id: 'obj_musala', label: 'Musala', action: 'Beribadah', x: 23, y: 54.6 },
     { id: 'npc_pak_joko', label: 'Pak Joko (PJOK)', action: 'Olahraga Bersama Pak Joko', x: 36, y: 52.2 },
     { id: 'npc_pak_rt', label: 'Pak RT', action: 'Ikut Kegiatan Warga', x: 53.5, y: 54.2 },
     { id: 'obj_bank_sampah', label: 'Bank Sampah', action: 'Timbang di Bank Sampah', x: 57, y: 55 },
+    { id: 'obj_sofa', label: 'Sofa', action: 'Istirahat di Sofa', x: 5.2, y: 52.7 },
+    { id: 'obj_kamar_mandi', label: 'Kamar Mandi', action: 'Mandi', x: 16.6, y: 58.1 },
+    { id: 'obj_dispenser', label: 'Dispenser Air', action: 'Isi Air Minum', x: 34.2, y: 3.5 },
+    { id: 'obj_bangku_sekolah', label: 'Bangku Halaman', action: 'Duduk Istirahat', x: 23.7, y: 12.8 },
+    { id: 'obj_bangku_lapangan', label: 'Bangku Lapangan', action: 'Duduk Istirahat', x: 44.7, y: 57 },
     { id: 'portal_to_wholesale', label: 'Jalan ke Toko Grosir Pak Darto', action: 'Ke Toko Pak Darto', x: 60.4, y: 15.5 },
   ],
   queueSlots: [
@@ -593,6 +649,13 @@ export function placeName(map: MapId, px: number, py: number): string {
   );
   if (inside) return 'Rumah';
   return y > 23.3 ? 'Kampung' : 'Sekolah';
+}
+
+/** The building whose roof covers this spot, if any. */
+export function roofOver(map: WorldMap, px: number, py: number): Building | undefined {
+  const x = px / TILE_SIZE;
+  const y = py / TILE_SIZE;
+  return map.buildings.find((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
 }
 
 export function getWorldMap(id: MapId): WorldMap {

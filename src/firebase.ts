@@ -7,11 +7,16 @@ import {
   User,
 } from 'firebase/auth';
 import {
+  collection,
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   getFirestore,
+  limit,
   onSnapshot,
+  orderBy,
+  query,
   serverTimestamp,
   setDoc,
   Unsubscribe,
@@ -21,6 +26,7 @@ import firebaseConfig from '../firebase-applet-config.json';
 import { MAX_SHELF, normaliseUpgrades } from './utils/upgrades';
 import { GameSaveState, NumeracyCategory } from './types/game';
 import { createEmptyCategoryStats } from './utils/storage';
+import { BOARD_SIZE, LeaderEntry, RankedEntry } from './utils/leaderboard';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -303,4 +309,47 @@ export function subscribeCloudSave(
       }
     }
   );
+}
+
+/* ---------- Papan peringkat ---------- */
+
+export async function fetchLeaderboard(): Promise<RankedEntry[]> {
+  try {
+    const top = await getDocs(query(collection(db, 'leaderboard'), orderBy('score', 'desc'), limit(BOARD_SIZE)));
+    return top.docs.map((d) => {
+      const v = d.data();
+      return {
+        id: d.id,
+        name: String(v.name ?? 'Pengurus').slice(0, 18),
+        gradeLevel: v.gradeLevel ?? 7,
+        stage: v.stage ?? 1,
+        score: Number(v.score ?? 0),
+        points: Number(v.points ?? 0),
+        day: Number(v.day ?? 1),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'leaderboard');
+  }
+}
+
+/** Keeps the best score: a fresh game never pulls an older result down. */
+export async function submitLeaderboard(uid: string, entry: LeaderEntry): Promise<void> {
+  const path = `leaderboard/${uid}`;
+  const ref = doc(db, 'leaderboard', uid);
+  try {
+    const old = await getDoc(ref);
+    if (old.exists() && Number(old.data().score) >= entry.score) return;
+    await setDoc(ref, { ...entry, updatedAt: serverTimestamp() });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function leaveLeaderboard(uid: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'leaderboard', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `leaderboard/${uid}`);
+  }
 }

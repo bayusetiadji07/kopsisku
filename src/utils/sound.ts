@@ -369,6 +369,37 @@ class SoundManager {
     }
   }
 
+  private rainGain: GainNode | null = null;
+
+  /** 0 silent, 1 a downpour. Called every frame, so it only nudges a level. */
+  public setRain(amount: number) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running' || (!this.rainGain && amount < 0.02)) return;
+    if (!this.rainGain) {
+      // Two seconds of noise, softened: a steady patter with no beat to it
+      const length = ctx.sampleRate * 2;
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < length; i++) {
+        last = last * 0.72 + (Math.random() * 2 - 1) * 0.28;
+        data[i] = last + (Math.random() < 0.0016 ? (Math.random() - 0.5) * 0.9 : 0);
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 2600;
+      this.rainGain = ctx.createGain();
+      this.rainGain.gain.value = 0;
+      source.connect(filter).connect(this.rainGain).connect(ctx.destination);
+      source.start();
+    }
+    const on = this.enabled && !document.hidden;
+    this.rainGain.gain.setTargetAtTime(on ? amount * 0.26 : 0, ctx.currentTime, 0.25);
+  }
+
   public playBlip(freq = 540, duration = 0.06, volume = 0.15) {
     this.withReadyContext((ctx) => {
       try {
