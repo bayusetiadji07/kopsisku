@@ -240,11 +240,11 @@ export function TitleScreen({
         <ul className="space-y-2 text-xs sm:text-[13px] text-[#FEF3C7] px-1">
           <li className="flex items-center gap-2">
             <Gamepad2 className="w-[18px] h-[18px] text-amber-300 shrink-0" aria-hidden="true" />
-            <span className="leading-snug">WASD / Panah : Bergerak</span>
+            <span className="leading-snug">WASD / Panah : Bergerak, Shift : Lari</span>
           </li>
           <li className="flex items-center gap-2">
             <MousePointerClick className="w-[18px] h-[18px] text-amber-300 shrink-0" aria-hidden="true" />
-            <span className="leading-snug">Klik / Ketuk : Pilih aksi</span>
+            <span className="leading-snug">Klik : Jalan ke sana, Geser : Putar kamera</span>
           </li>
           <li className="flex items-center gap-2">
             <Keyboard className="w-[18px] h-[18px] text-amber-300 shrink-0" aria-hidden="true" />

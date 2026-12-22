@@ -70,6 +70,50 @@ export function CharacterPortrait({
           peci: false,
           glasses: true,
         };
+      case 'bu_tini':
+        return {
+          bg: '#FFE4E6',
+          skin: '#E0A77C',
+          hair: '#2C1E18',
+          shirt: '#C2410C',
+          accent: '#FFF7ED',
+          hijab: '#FDA4AF',
+          peci: false,
+          glasses: false,
+        };
+      case 'pak_budi':
+        return {
+          bg: '#DBEAFE',
+          skin: '#DCA27A',
+          hair: '#9CA3AF',
+          shirt: '#3B6EA5',
+          accent: '#1E293B',
+          hijab: null,
+          peci: false,
+          glasses: true,
+        };
+      case 'bu_ijah':
+        return {
+          bg: '#DCFCE7',
+          skin: '#D99B70',
+          hair: '#2C1E18',
+          shirt: '#15803D',
+          accent: '#FACC15',
+          hijab: '#5EEAD4',
+          peci: false,
+          glasses: false,
+        };
+      case 'bang_jali':
+        return {
+          bg: '#FEE2E2',
+          skin: '#C98A5E',
+          hair: '#111827',
+          shirt: '#DC2626',
+          accent: '#166534',
+          hijab: null,
+          peci: false,
+          glasses: false,
+        };
       case 'siswa':
         return {
           bg: '#E0E7FF',

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   auth,
@@ -13,17 +21,18 @@ import {
   createInitialSaveState,
   getChapterCutscene,
   getStepDialog,
+  reconcileStoryStep,
   STORY_STEPS,
 } from './data/storyData';
-import { TILE_SIZE, WHOLESALE_MAP } from './game/MapData';
-import { PhaserGameCanvas } from './game/PhaserGameCanvas';
-import { SceneBridgeState } from './game/SchoolScene';
+import { SCHOOL_RETURN, TILE_SIZE, WHOLESALE_MAP } from './world/mapData';
+import { WorldBridge } from './world/simulation';
 import {
   ChallengeOutcomeMeta,
   ChallengePanel,
 } from './components/ChallengePanel';
 import { ChapterCutscene } from './components/ChapterCutscene';
 import { DialogBox } from './components/DialogBox';
+import { StepChallengePanel } from './components/StepChallengePanel';
 import { EndingScreenModal } from './components/EndingScreenModal';
 import { GameHUD } from './components/GameHUD';
 import { PauseMenuModal } from './components/PauseMenuModal';
@@ -64,6 +73,17 @@ import {
   generateTitipanChallenge,
 } from './utils/numeracyEngine';
 import {
+  generateBukuUtang,
+  generateDataPengunjung,
+  generateDiskonBertingkat,
+  generateKasirLengkap,
+  generateKemasUlang,
+  generatePanenKebun,
+  generatePesanStok,
+  generateResepKantin,
+  generateStrategiHarga,
+} from './utils/shopChallenges';
+import {
   applyCashierSale,
   restockShelves,
   saleEarnings,
@@ -85,12 +105,29 @@ import {
   persistSaveState,
 } from './utils/storage';
 
+// three.js is most of the download; the title screen should not wait for it
+const GameCanvas3D = lazy(() => import('./world/GameCanvas3D'));
+
 function getTimePhase(minutes: number): TimePhase {
   if (minutes < 570) return 'PAGI';
   if (minutes < 630) return 'ISTIRAHAT';
   if (minutes < 810) return 'SIANG';
   return 'PULANG';
 }
+
+/** Places that always have a job going, whatever the story is up to. */
+const STATION_JOBS: Partial<
+  Record<InteractableType, (grade: GradeLevel) => ChallengeData>
+> = {
+  npc_bu_tini: generateResepKantin,
+  npc_pak_budi: generateDataPengunjung,
+  npc_bu_ijah: generateStrategiHarga,
+  npc_bang_jali: generateDiskonBertingkat,
+  obj_buku_utang: generateBukuUtang,
+  obj_gudang: generatePesanStok,
+  obj_kebun: generatePanenKebun,
+  obj_timbangan: generateKemasUlang,
+};
 
 function buildStoryChallenge(
   challengeId: string,
@@ -113,7 +150,17 @@ function buildStoryChallenge(
     case 'challenge_b2_harga':
       return generatePapanHargaChallenge(grade, 'bab2');
     case 'challenge_b3_istirahat':
-      return generateKasirChallenge(grade, 'bab3', 'Riko (Kelas 8B)');
+      return generateKasirLengkap(grade, 'bab3', 'Riko (8B)');
+    case 'challenge_b2_warung':
+      return generateStrategiHarga(grade);
+    case 'challenge_b3_resep':
+      return generateResepKantin(grade);
+    case 'challenge_b4_utang':
+      return generateBukuUtang(grade);
+    case 'challenge_b5_kebun':
+      return generatePanenKebun(grade);
+    case 'challenge_b6_data':
+      return generateDataPengunjung(grade);
     case 'challenge_b4_bukukas':
       return generateBab4AuditChallenge(grade);
     case 'challenge_b5_osis':
@@ -161,7 +208,6 @@ export default function App() {
   }>({ seq: 0, type: null });
   const [deliveryAnimSeq, setDeliveryAnimSeq] = useState(0);
   const [coinBurstSeq, setCoinBurstSeq] = useState(0);
-  const [priceBoardOpenSeq, setPriceBoardOpenSeq] = useState(0);
   const [priceBoardTransitioning, setPriceBoardTransitioning] = useState(false);
   const priceBoardTimerRef = useRef<number | null>(null);
 
@@ -449,7 +495,6 @@ export default function App() {
 
       if (data.stationKind === 'papan_harga') {
         soundFX.playPriceBoardOpen();
-        setPriceBoardOpenSeq((s) => s + 1);
         setPriceBoardTransitioning(true);
         priceBoardTimerRef.current = window.setTimeout(() => {
           priceBoardTimerRef.current = null;
@@ -535,8 +580,9 @@ export default function App() {
 
   const handleContinue = () => {
     soundFX.unlock();
-    const existing = savedOnDisk ?? loadSaveState(authUser?.uid ?? null);
-    if (!existing) return;
+    const stored = savedOnDisk ?? loadSaveState(authUser?.uid ?? null);
+    if (!stored) return;
+    const existing = reconcileStoryStep(stored);
     soundFX.setEnabled(existing.soundEnabled);
     soundFX.setBgmVolume(existing.bgmVolume);
     soundFX.startBgm(existing.currentMap);
@@ -632,8 +678,8 @@ export default function App() {
             ? {
                 ...prev,
                 currentMap: 'wholesale',
-                playerX: WHOLESALE_MAP.defaultSpawn.x,
-                playerY: WHOLESALE_MAP.defaultSpawn.y,
+                playerX: WHOLESALE_MAP.spawn.x * TILE_SIZE,
+                playerY: WHOLESALE_MAP.spawn.y * TILE_SIZE,
               }
             : prev
         );
@@ -651,8 +697,8 @@ export default function App() {
             ? {
                 ...prev,
                 currentMap: 'school',
-                playerX: 32.5 * TILE_SIZE,
-                playerY: 15.5 * TILE_SIZE,
+                playerX: Math.round(SCHOOL_RETURN.x * TILE_SIZE),
+                playerY: SCHOOL_RETURN.y * TILE_SIZE,
               }
             : prev
         );
@@ -692,8 +738,12 @@ export default function App() {
       // 3. Direct Station Challenges
       const grade = save.profile.gradeLevel;
       if (id === 'obj_kasir') {
+        // The prompt names whoever is at the front: "Layani Riko (Puas)"
+        const buyer = nearest?.actionLabel.match(/^Layani (.+) \(/)?.[1];
         openChallenge(
-          generateKasirChallenge(grade, 'free', 'Siswa Antrean'),
+          Math.random() < 0.7
+            ? generateKasirLengkap(grade, 'free', buyer)
+            : generateKasirChallenge(grade, 'free', buyer ?? 'Siswa Antrean'),
           false
         );
         return;
@@ -720,6 +770,12 @@ export default function App() {
           generateGrosirChallenge(grade, save.cash, 'free'),
           false
         );
+        return;
+      }
+
+      const job = STATION_JOBS[id];
+      if (job) {
+        openChallenge(job(grade), false);
         return;
       }
 
@@ -760,7 +816,14 @@ export default function App() {
         ]);
       }
     },
-    [save, isOverlayPaused, activeStep, openChallenge, advanceStoryStep]
+    [
+      save,
+      isOverlayPaused,
+      activeStep,
+      nearest,
+      openChallenge,
+      advanceStoryStep,
+    ]
   );
 
   const handleDialogFinish = () => {
@@ -994,11 +1057,7 @@ export default function App() {
     setScreen('TITLE');
   };
 
-  const isPriceBoardOpen =
-    priceBoardTransitioning ||
-    activeChallenge?.data.stationKind === 'papan_harga';
-
-  const bridgeState: SceneBridgeState | null = useMemo(() => {
+  const bridgeState: WorldBridge | null = useMemo(() => {
     if (!save) return null;
     return {
       mapId: save.currentMap,
@@ -1021,8 +1080,6 @@ export default function App() {
       cashierFeedbackType: cashierFeedback.type,
       deliveryAnimSeq,
       coinBurstSeq,
-      priceBoardOpen: Boolean(isPriceBoardOpen),
-      priceBoardOpenSeq,
     };
   }, [
     save,
@@ -1033,8 +1090,6 @@ export default function App() {
     cashierFeedback,
     deliveryAnimSeq,
     coinBurstSeq,
-    isPriceBoardOpen,
-    priceBoardOpenSeq,
   ]);
 
   if (screen === 'TITLE' || !save || !bridgeState) {
@@ -1063,31 +1118,24 @@ export default function App() {
 
   return (
     <div className="relative w-full h-dvh overflow-hidden bg-[#1C1411]">
-      <PhaserGameCanvas
-        bridgeState={bridgeState}
-        joystickVector={joystickVector}
-        actionTriggerCount={actionTriggerCount}
-        onNearestChange={setNearest}
-        onInteract={handleInteract}
-        onPlayerMove={handlePlayerMove}
-        onDeliveryAnimPlayed={handleDeliveryAnimPlayed}
-        onCustomerWalkout={handleCustomerWalkout}
-      />
-
-      {/* Cinematic vignette. A CSS layer rather than a Phaser object: inside
-          the scene even setScrollFactor(0) is scaled by the camera zoom, which
-          pushed the dark edge clean off the viewport. Here it always frames
-          exactly the visible canvas, and it deepens as the sun drops. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-700"
-        style={{
-          opacity:
-            timePhase === 'PULANG' ? 0.85 : timePhase === 'PAGI' ? 0.6 : 0.42,
-          background:
-            'radial-gradient(ellipse at 50% 48%, rgba(28,20,17,0) 42%, rgba(28,20,17,0.28) 72%, rgba(28,20,17,0.62) 100%)',
-        }}
-      />
+      <Suspense
+        fallback={
+          <div className="w-full h-full flex items-center justify-center bg-[#BFE3F2] font-display font-bold text-[#3E2723]">
+            Menyiapkan sekolah…
+          </div>
+        }
+      >
+        <GameCanvas3D
+          bridgeState={bridgeState}
+          joystickVector={joystickVector}
+          actionTriggerCount={actionTriggerCount}
+          onNearestChange={setNearest}
+          onInteract={handleInteract}
+          onPlayerMove={handlePlayerMove}
+          onDeliveryAnimPlayed={handleDeliveryAnimPlayed}
+          onCustomerWalkout={handleCustomerWalkout}
+        />
+      </Suspense>
 
       <GameHUD
         day={save.day}
@@ -1184,9 +1232,19 @@ export default function App() {
         />
       )}
 
+      {activeChallenge?.data.steps && (
+        <StepChallengePanel
+          challenge={activeChallenge.data}
+          displayDevice={displayDevice}
+          onChallengeComplete={handleChallengeComplete}
+          onWrongAttempt={handleWrongAttempt}
+          onClose={() => setActiveChallenge(null)}
+        />
+      )}
+
       {/* Deterministic Numeracy Challenge Panel */}
       <ChallengePanel
-        challenge={activeChallenge?.data ?? null}
+        challenge={activeChallenge?.data.steps ? null : activeChallenge?.data ?? null}
         displayDevice={displayDevice}
         onChallengeComplete={handleChallengeComplete}
         onWrongAttempt={handleWrongAttempt}

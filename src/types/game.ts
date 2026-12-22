@@ -31,7 +31,11 @@ export type CharacterId =
   | 'pak_darto'
   | 'dimas'
   | 'sari'
-  | 'siswa';
+  | 'siswa'
+  | 'bu_tini'
+  | 'pak_budi'
+  | 'bu_ijah'
+  | 'bang_jali';
 
 export type InteractableType =
   | 'npc_bu_rahma'
@@ -43,6 +47,14 @@ export type InteractableType =
   | 'obj_rak_snack'
   | 'obj_rak_atribut'
   | 'obj_papan_harga'
+  | 'npc_bu_tini'
+  | 'npc_pak_budi'
+  | 'npc_bu_ijah'
+  | 'npc_bang_jali'
+  | 'obj_buku_utang'
+  | 'obj_gudang'
+  | 'obj_kebun'
+  | 'obj_timbangan'
   | 'portal_to_wholesale'
   | 'portal_to_school';
 
@@ -120,6 +132,27 @@ export interface PromoCompareOption {
   isTrapPromo?: boolean;
 }
 
+/**
+ * One link of a multi-step problem. Each step's answer feeds the next, the way
+ * a real shop sum does: what they owe, then what they paid, then the change.
+ */
+export interface ChallengeStep {
+  title: string;
+  prompt: string;
+  /** `cash` is answered by handing over notes and coins from the drawer. */
+  inputType: 'currency' | 'percent' | 'number' | 'cash' | 'choice';
+  inputLabel: string;
+  inputPlaceholder?: string;
+  unitSuffix?: string;
+  expectedAnswer: number;
+  choices?: { id: string; label: string; detail?: string }[];
+  expectedChoiceId?: string;
+  drawer?: { value: number; count: number }[];
+  hints: { konsep: string; langkah: string; pembahasan: string };
+  /** Shown once solved, and kept on the pupil's worksheet. */
+  explanation: string;
+}
+
 export interface ChallengeData {
   id: string;
   category: NumeracyCategory;
@@ -149,6 +182,10 @@ export interface ChallengeData {
     targetMember: string;
     members: ShuMemberRow[];
   };
+  // Soal bertingkat: bila ada, StepChallengePanel yang menampilkannya
+  steps?: ChallengeStep[];
+  chart?: { title: string; unit: string; bars: { label: string; value: number }[] };
+  table?: { head: string[]; rows: string[][] };
   // 3-tier progressive hints from Bu Rahma
   hints: {
     konsep: string;

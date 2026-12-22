@@ -93,7 +93,7 @@ export const STORY_STEPS: QuestStep[] = [
     chapter: 1,
     chapterTitle: 'Bab 1 · Rak yang Kosong',
     objective: 'Temui Bu Rahma di depan Koperasi Sekolah',
-    hint: 'Berjalanlah ke area Koperasi di tengah-kanan sekolah dan ajak bicara Bu Rahma.',
+    hint: 'Bu Rahma berdiri di depan Koperasi beratap hijau, di utara lapangan. Ikuti panah kuning di tanah.',
     targetId: 'npc_bu_rahma',
     targetMap: 'school',
   },
@@ -138,6 +138,17 @@ export const STORY_STEPS: QuestStep[] = [
     challengeId: 'challenge_b2_hpp',
   },
   {
+    id: 'b2_survei_warung',
+    chapter: 2,
+    chapterTitle: 'Bab 2 · Harga yang Adil',
+    objective: 'Belajar strategi harga dari Bu Ijah di warung kampung',
+    hint: 'Keluar lewat gerbang selatan, lalu belok kiri. Warung hijau Bu Ijah ada di seberang jalan. Ikuti panah kuning di tanah.',
+    targetId: 'npc_bu_ijah',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b2_warung',
+  },
+  {
     id: 'b2_price_board',
     chapter: 2,
     chapterTitle: 'Bab 2 · Harga yang Adil',
@@ -167,6 +178,17 @@ export const STORY_STEPS: QuestStep[] = [
     targetMap: 'school',
     requiresChallenge: true,
     challengeId: 'challenge_b3_kedaluwarsa',
+  },
+  {
+    id: 'b3_resep_kantin',
+    chapter: 3,
+    chapterTitle: 'Bab 3 · Jam Istirahat yang Sibuk',
+    objective: 'Bantu Bu Tini menghitung resep es untuk satu sekolah',
+    hint: 'Kantin Bu Tini ada tepat di sebelah timur Koperasi.',
+    targetId: 'npc_bu_tini',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b3_resep',
   },
   {
     id: 'b3_cashier_rush',
@@ -200,6 +222,17 @@ export const STORY_STEPS: QuestStep[] = [
     challengeId: 'challenge_b4_opname',
   },
   {
+    id: 'b4_buku_utang',
+    chapter: 4,
+    chapterTitle: 'Bab 4 · Buku Kas yang Hilang',
+    objective: 'Bereskan Buku Utang di pojok Koperasi',
+    hint: 'Meja kecil di dekat pintu Koperasi. Jumlahkan utangnya, lalu susun cicilan yang adil.',
+    targetId: 'obj_buku_utang',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b4_utang',
+  },
+  {
     id: 'b4_audit_kasir',
     chapter: 4,
     chapterTitle: 'Bab 4 · Buku Kas yang Hilang',
@@ -229,6 +262,17 @@ export const STORY_STEPS: QuestStep[] = [
     targetMap: 'school',
     requiresChallenge: true,
     challengeId: 'challenge_b5_titipan',
+  },
+  {
+    id: 'b5_panen_kebun',
+    chapter: 5,
+    chapterTitle: 'Bab 5 · Pesanan OSIS',
+    objective: 'Hitung hasil panen Kebun Sekolah untuk bazar Pentas Seni',
+    hint: 'Kebun ada di selatan jalan sekolah, di sebelah parkiran sepeda.',
+    targetId: 'obj_kebun',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b5_kebun',
   },
   {
     id: 'b5_plan_order',
@@ -262,6 +306,17 @@ export const STORY_STEPS: QuestStep[] = [
     challengeId: 'challenge_b6_simpanan',
   },
   {
+    id: 'b6_ramal_perpus',
+    chapter: 6,
+    chapterTitle: 'Bab 6 · Hari Pembagian SHU',
+    objective: 'Baca data pengunjung bersama Pak Budi di Perpustakaan',
+    hint: 'Perpustakaan beratap biru ada di ujung timur sekolah.',
+    targetId: 'npc_pak_budi',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b6_data',
+  },
+  {
     id: 'b6_shu_kasir',
     chapter: 6,
     chapterTitle: 'Bab 6 · Hari Pembagian SHU',
@@ -273,6 +328,17 @@ export const STORY_STEPS: QuestStep[] = [
     challengeId: 'challenge_b6_shu',
   },
 ];
+
+/**
+ * Saves store a position in STORY_STEPS, and missions get added between
+ * others. When the numbering has moved, restart the chapter the player was on:
+ * repeating a mission is a nuisance, skipping a chapter breaks the story.
+ */
+export function reconcileStoryStep(save: GameSaveState): GameSaveState {
+  if (save.storyCompleted || STORY_STEPS[save.stepIndex]?.chapter === save.chapter) return save;
+  const stepIndex = STORY_STEPS.findIndex((s) => s.chapter === save.chapter);
+  return stepIndex < 0 ? save : { ...save, stepIndex };
+}
 
 export function getStepDialog(stepId: string, playerName: string): DialogLine[] {
   const p = playerName || 'Pengurus';
@@ -528,6 +594,91 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           text: 'Semua anggota sudah berkumpul menunggu hasil perhitungan SHU yang adil. Ayo hitung dengan teliti!',
         },
       ];
+    case 'b2_survei_warung':
+      return [
+        {
+          speakerId: 'bu_ijah',
+          speakerName: 'Bu Ijah',
+          speakerRole: 'Pemilik Warung Kampung',
+          expression: 'happy',
+          text: `Eh, ini ${p} dari koperasi sekolah ya? Sini, Ibu ajari rahasia warung. Harga paling mahal itu belum tentu paling untung!`,
+        },
+        {
+          speakerId: 'bu_ijah',
+          speakerName: 'Bu Ijah',
+          speakerRole: 'Pemilik Warung Kampung',
+          expression: 'normal',
+          text: `Ibu sudah coba tiga harga dan mencatat berapa yang laku. Coba kamu hitung, harga mana yang labanya paling besar.`,
+        },
+      ];
+    case 'b3_resep_kantin':
+      return [
+        {
+          speakerId: 'bu_tini',
+          speakerName: 'Bu Tini',
+          speakerRole: 'Ibu Kantin',
+          expression: 'happy',
+          text: `${p}, untung kamu datang! Besok pesanan es Ibu banyak sekali. Resepnya cuma untuk beberapa gelas, padahal rasanya harus tetap sama.`,
+        },
+        {
+          speakerId: 'bu_tini',
+          speakerName: 'Bu Tini',
+          speakerRole: 'Ibu Kantin',
+          expression: 'normal',
+          text: `Bantu Ibu hitung gulanya, modalnya, dan untungnya ya. Habis itu, antrean koperasi menunggumu!`,
+        },
+      ];
+    case 'b4_buku_utang':
+      return [
+        {
+          speakerId: 'sari',
+          speakerName: 'Sari',
+          speakerRole: 'Bendahara Koperasi',
+          expression: 'annoyed',
+          text: `Satu lagi, ${p}. Buku Utang ini belum pernah dijumlahkan. Banyak yang bilang "catat dulu ya", lalu lupa.`,
+        },
+        {
+          speakerId: 'sari',
+          speakerName: 'Sari',
+          speakerRole: 'Bendahara Koperasi',
+          expression: 'normal',
+          text: `Kita hitung totalnya, lalu buat cicilan yang tidak memberatkan. Menagih juga harus sopan dan adil.`,
+        },
+      ];
+    case 'b5_panen_kebun':
+      return [
+        {
+          speakerId: 'dimas',
+          speakerName: 'Dimas',
+          speakerRole: 'Ketua OSIS',
+          expression: 'happy',
+          text: `${p}! Kebun sekolah panen tepat waktu. Hasilnya mau kita jual di bazar Pentas Seni lewat koperasi.`,
+        },
+        {
+          speakerId: 'dimas',
+          speakerName: 'Dimas',
+          speakerRole: 'Ketua OSIS',
+          expression: 'normal',
+          text: `Kita perlu tahu luas kebunnya, berat panennya, dan kira-kira berapa uangnya. Yuk, ukur bareng!`,
+        },
+      ];
+    case 'b6_ramal_perpus':
+      return [
+        {
+          speakerId: 'pak_budi',
+          speakerName: 'Pak Budi',
+          speakerRole: 'Penjaga Perpustakaan',
+          expression: 'happy',
+          text: `Selamat datang di perpustakaan, ${p}. Bapak rajin mencatat pengunjung yang mampir jajan ke koperasi kalian.`,
+        },
+        {
+          speakerId: 'pak_budi',
+          speakerName: 'Pak Budi',
+          speakerRole: 'Penjaga Perpustakaan',
+          expression: 'normal',
+          text: `Data itu seperti buku: ada ceritanya kalau kita mau membaca. Coba baca grafik ini untuk laporan akhir semester.`,
+        },
+      ];
     case 'b6_epilogue':
       return [
         {
@@ -542,7 +693,7 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           speakerName: 'Sari',
           speakerRole: 'Bendahara Koperasi',
           expression: 'happy',
-          text: 'Kamu masih bisa terus bermain, melayani antrean istirahat, belanja di Pak Darto, dan mengunduh Rekap Numerasi (CSV) di menu Misi!',
+          text: 'Kamu masih bisa terus bermain, melayani antrean istirahat, belanja di Pak Darto, menawar di Pasar Pagi, memesan stok dari Gudang, dan mengunduh Rekap Numerasi (CSV) di menu Misi!',
         },
       ];
     default:
