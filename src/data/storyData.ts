@@ -348,6 +348,16 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           text: `Hore! Kardus barang dari Pak Darto sudah masuk dan rak penuh lagi! Sekarang periksa Papan Harga untuk menghitung harga jual yang adil (bulatkan ke Rp500 terdekat).`,
         },
       ];
+    case 'b2_hpp_margin':
+      return [
+        {
+          speakerId: 'sari',
+          speakerName: 'Sari',
+          speakerRole: 'Bendahara Koperasi',
+          expression: 'normal',
+          text: `Sebelum menulis papan harga, kita harus tahu dulu modal satu barang, ${p}. Kita belinya per paket, tapi jualnya per buah. Bantu aku menghitungnya ya!`,
+        },
+      ];
     case 'b2_price_board':
       return [
         {
@@ -376,6 +386,16 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           speakerRole: 'Guru Pembina Koperasi',
           expression: 'happy',
           text: `Kringgg! Jam istirahat tiba, ${p}! Siswa-siswa mulai mengantre membawa daftar belanjaan. Segera layani mereka di Meja Kasir ya!`,
+        },
+      ];
+    case 'b3_kedaluwarsa':
+      return [
+        {
+          speakerId: 'sari',
+          speakerName: 'Sari',
+          speakerRole: 'Bendahara Koperasi',
+          expression: 'annoyed',
+          text: `${p}, lihat tanggal di rak camilan ini! Beberapa barang kedaluwarsa lusa. Kita diskon saja supaya cepat laku. Kira-kira berapa uang yang masuk?`,
         },
       ];
     case 'b3_cashier_rush':
@@ -408,6 +428,16 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           text: `Gawat ${p}! Ada angka di Buku Kas yang tidak cocok dengan grafik penjualan asli! Ayo kita periksa bersama di Meja Kasir.`,
         },
       ];
+    case 'b4_stok_opname':
+      return [
+        {
+          speakerId: 'sari',
+          speakerName: 'Sari',
+          speakerRole: 'Bendahara Koperasi',
+          expression: 'normal',
+          text: `Sebelum memeriksa buku kas, kita stok opname dulu, ${p}. Aku sudah menghitung barang di rak satu per satu, tapi jumlahnya berbeda dari catatan.`,
+        },
+      ];
     case 'b4_audit_kasir':
       return [
         {
@@ -438,6 +468,16 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           text: `Hai ${p}! Untuk Pentas Seni akhir semester, OSIS mau pesan perlengkapan dalam jumlah besar lewat koperasi. Silakan hitung kebutuhannya ke Toko Pak Darto ya!`,
         },
       ];
+    case 'b5_titipan':
+      return [
+        {
+          speakerId: 'sari',
+          speakerName: 'Sari',
+          speakerRole: 'Bendahara Koperasi',
+          expression: 'happy',
+          text: `${p}, ada siswa yang menitipkan dagangan di koperasi! Kita dapat jasa titip beberapa persen, sisanya hak dia. Tolong hitung uang yang harus kita serahkan ya.`,
+        },
+      ];
     case 'b5_plan_order':
       return [
         {
@@ -466,6 +506,16 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           speakerRole: 'Guru Pembina Koperasi',
           expression: 'happy',
           text: `Selamat, ${p}! Koperasi kita resmi sehat dan berprestasi! Tugas terakhir: hitung pembagian SHU proporsional berdasarkan jasa modal & jasa usaha untuk 5 anggota di Meja Kasir.`,
+        },
+      ];
+    case 'b6_simpanan':
+      return [
+        {
+          speakerId: 'bu_rahma',
+          speakerName: 'Bu Rahma',
+          speakerRole: 'Guru Pembina Koperasi',
+          expression: 'happy',
+          text: `Sebelum membagi SHU, kita lihat dulu dari mana modal koperasi berasal, ${p}. Ada simpanan pokok dan simpanan wajib dari semua anggota. Coba hitung totalnya.`,
         },
       ];
     case 'b6_shu_kasir':

@@ -664,10 +664,22 @@ export default function App() {
       // 2. Active Story Step Match
       if (activeStep && activeStep.targetId === id) {
         const lines = getStepDialog(activeStep.id, save.profile.name);
+        const ch =
+          activeStep.requiresChallenge && activeStep.challengeId
+            ? buildStoryChallenge(activeStep.challengeId, save)
+            : null;
+
+        // A step with nothing to say must not open an empty dialog: DialogBox
+        // renders nothing for it, yet the world stays paused behind it and
+        // the player is stuck for good.
+        if (lines.length === 0) {
+          if (ch) openChallenge(ch, true);
+          else advanceStoryStep();
+          return;
+        }
         setDialogLines(lines);
 
-        if (activeStep.requiresChallenge && activeStep.challengeId) {
-          const ch = buildStoryChallenge(activeStep.challengeId, save);
+        if (ch) {
           setPendingChallengeAfterDialog(ch);
           setPendingAdvanceAfterDialog(false);
         } else {
@@ -748,7 +760,7 @@ export default function App() {
         ]);
       }
     },
-    [save, isOverlayPaused, activeStep, openChallenge]
+    [save, isOverlayPaused, activeStep, openChallenge, advanceStoryStep]
   );
 
   const handleDialogFinish = () => {
