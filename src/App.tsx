@@ -52,6 +52,7 @@ import { EndingScreenModal } from './components/EndingScreenModal';
 import { GameHUD } from './components/GameHUD';
 import { HabitJournalModal, NightModal } from './components/HabitJournalModal';
 import { PauseMenuModal } from './components/PauseMenuModal';
+import { BonusReward, Reward } from './components/BonusReward';
 import { QuestLogModal } from './components/QuestLogModal';
 import { UpgradeShopModal } from './components/UpgradeShopModal';
 import { TitleScreen } from './components/TitleScreen';
@@ -119,6 +120,34 @@ import {
 import { coopStage, levelCap, nextStage, targetsFor } from './utils/coop';
 import { WEATHER_LABEL, advice, demand, forecast, isRain, weatherAt, withDemand } from './utils/weather';
 import { hasJoined, rememberJoined, toLeaderEntry } from './utils/leaderboard';
+import {
+  generateAnggaran,
+  generateHitungLaci,
+  generateImpas,
+  generateJadwalPiket,
+  generateKuorum,
+  generateLabaRugi,
+  generatePoster,
+  generateStanBazar,
+  generateSurvei,
+} from './utils/coopChallenges';
+import {
+  BonusLog,
+  BonusMission,
+  EMPTY_BONUS,
+  Person,
+  askers,
+  bonusById,
+  bonusDone,
+  bonusStop,
+  clearBonus,
+  dropBonus,
+  finishBonus,
+  loadBonus,
+  persistBonus,
+  rewardOf,
+  takeBonus,
+} from './utils/bonus';
 import { generateAmanah } from './utils/habitChallenges';
 import {
   EMPTY_LOG,
@@ -147,6 +176,7 @@ import {
   ShopId,
   afterJob,
   affect,
+  earn,
   bathe,
   buy,
   buyGoal,
@@ -218,6 +248,30 @@ function buildStoryChallenge(
 ): ChallengeData {
   const grade = save.profile.gradeLevel;
   switch (challengeId) {
+    case 'challenge_b1_anggaran':
+      return generateAnggaran(grade);
+    case 'challenge_b1_kemas':
+      return generateKemasUlang(grade);
+    case 'challenge_b2_pasar':
+      return generateDiskonBertingkat(grade);
+    case 'challenge_b2_poster':
+      return generatePoster(grade);
+    case 'challenge_b3_piket':
+      return generateJadwalPiket(grade);
+    case 'challenge_b3_stok':
+      return generatePesanStok(grade);
+    case 'challenge_b4_laci':
+      return generateHitungLaci(grade);
+    case 'challenge_b4_survei':
+      return generateSurvei(grade);
+    case 'challenge_b5_impas':
+      return generateImpas(grade);
+    case 'challenge_b5_stan':
+      return generateStanBazar(grade);
+    case 'challenge_b6_laba':
+      return generateLabaRugi(grade);
+    case 'challenge_b6_kuorum':
+      return generateKuorum(grade);
     case 'challenge_b1_grosir':
       return generateGrosirChallenge(grade, save.cash, 'bab1');
     case 'challenge_b2_hpp':
@@ -254,6 +308,14 @@ function buildStoryChallenge(
   }
 }
 
+const bonusLine = (p: Person, text: string): DialogLine => ({
+  speakerId: p.speaker,
+  speakerName: p.name,
+  speakerRole: p.role,
+  expression: 'happy',
+  text,
+});
+
 export default function App() {
   const [savedOnDisk, setSavedOnDisk] = useState<GameSaveState | null>(() =>
     loadSaveState()
@@ -288,6 +350,8 @@ export default function App() {
   const [habitLog, setHabitLog] = useState<HabitLog>(EMPTY_LOG);
   /** The player asked to be shown the way to a habit instead of the quest. */
   const [guide, setGuide] = useState<{ id: InteractableType; label: string; map?: MapId } | null>(null);
+  const [bonus, setBonus] = useState<BonusLog>(EMPTY_BONUS);
+  const [reward, setReward] = useState<Reward | null>(null);
   const [diri, setDiri] = useState<Diri>(() => newDiri(1));
   const [tired, setTired] = useState(false);
   const [diriOpen, setDiriOpen] = useState(false);
@@ -571,6 +635,7 @@ export default function App() {
     if (!playing) return;
     const uid = authUser?.uid ?? null;
     setHabitLog(loadHabitLog(uid));
+    setBonus(loadBonus(uid));
     setDiri(loadDiri(uid, latestSaveRef.current?.day ?? 1));
   }, [playing, authUser]);
 
@@ -703,6 +768,7 @@ export default function App() {
       mapOpen ||
       shopOpen ||
       choice ||
+      reward ||
       dawn ||
       upgradeShopOpen ||
       menuOpen ||
@@ -887,6 +953,9 @@ export default function App() {
     }
     clearHabitLog(uid);
     setHabitLog(EMPTY_LOG);
+    clearBonus(uid);
+    setBonus(EMPTY_BONUS);
+    setReward(null);
     clearDiri(uid);
     setDiri(newDiri(1));
     setGuide(null);
@@ -1040,6 +1109,34 @@ export default function App() {
     [updateDiri]
   );
 
+  const updateBonus = useCallback(
+    (next: BonusLog) => {
+      setBonus(next);
+      persistBonus(next, authUser?.uid ?? null);
+    },
+    [authUser]
+  );
+
+  const guideBonus = (m: BonusMission) => {
+    const at = bonusStop(bonus)?.at ?? m.from;
+    setGuide({ id: at.id, label: at.name, map: at.map });
+    setQuestLogOpen(false);
+  };
+
+  /** Pay for a favour. The score stands apart from the points for answers. */
+  const payBonus = useCallback(
+    (m: BonusMission) => {
+      if (!save) return;
+      const pay = rewardOf(bonus, m);
+      const next = finishBonus(bonus, save.day);
+      updateBonus(next);
+      setSave((prev) => (prev ? { ...prev, numeracyPoints: prev.numeracyPoints + pay.score } : prev));
+      updateDiri((d) => affect(earn(d, `Upah: ${m.title}`, pay.saku), { ceria: 8 }));
+      setReward({ title: m.title, from: m.from.name, ...pay, done: bonusDone(next), again: Boolean(bonus.done[m.id]) });
+    },
+    [save, bonus, updateBonus, updateDiri]
+  );
+
   const handleInteract = useCallback(
     (id: InteractableType, who?: NpcSpawn) => {
       if (!save || isOverlayPaused) return;
@@ -1111,248 +1208,281 @@ export default function App() {
         return;
       }
 
-      // 3. The student's own day
-      const grade = save.profile.gradeLevel;
-      const { day, timeMinutes } = save;
-      const home = (text: string): DialogLine => ({
-        speakerId: 'ibu',
-        speakerName: 'Ibu',
-        speakerRole: 'Di rumah',
-        expression: 'normal',
-        text,
-      });
-      if (id === 'obj_kasur') {
-        if (timeMinutes < SCHOOL_ENDS) setDialogLines([home('Masih siang, Nak. Kasurnya nanti malam saja. Ayo beraktivitas dulu.')]);
-        else setBedOpen(true);
-        return;
-      }
-      const hours = HOURS[id];
-      if (hours && !isOpen(id, timeMinutes)) {
-        setDialogLines([
-          { speakerId: hours.who, speakerName: hours.name, speakerRole: `Pukul ${jam(timeMinutes)}`, expression: 'normal', text: hours.closed },
-        ]);
-        return;
-      }
-      if (id === 'obj_ibadah' || id === 'obj_musala') {
-        if (doneOn(habitLog, day).includes('beribadah')) {
+      // 3. A favour in hand, or one this person would like to ask
+      const routine = () => {
+        // 3. The student's own day
+        const grade = save.profile.gradeLevel;
+        const { day, timeMinutes } = save;
+        const home = (text: string): DialogLine => ({
+          speakerId: 'ibu',
+          speakerName: 'Ibu',
+          speakerRole: 'Di rumah',
+          expression: 'normal',
+          text,
+        });
+        if (id === 'obj_kasur') {
+          if (timeMinutes < SCHOOL_ENDS) setDialogLines([home('Masih siang, Nak. Kasurnya nanti malam saja. Ayo beraktivitas dulu.')]);
+          else setBedOpen(true);
+          return;
+        }
+        const hours = HOURS[id];
+        if (hours && !isOpen(id, timeMinutes)) {
+          setDialogLines([
+            { speakerId: hours.who, speakerName: hours.name, speakerRole: `Pukul ${jam(timeMinutes)}`, expression: 'normal', text: hours.closed },
+          ]);
+          return;
+        }
+        if (id === 'obj_ibadah' || id === 'obj_musala') {
+          if (doneOn(habitLog, day).includes('beribadah')) {
+            setDialogLines([
+              {
+                speakerId: 'player',
+                speakerName: save.profile.name,
+                speakerRole: 'Dalam hati',
+                expression: 'happy',
+                text: 'Aku berhenti sejenak, menenangkan diri, dan berdoa.',
+              },
+            ]);
+            return;
+          }
+          // Worship counts in itself; the story after it is an extra
+          markHabit('beribadah', 15);
           setDialogLines([
             {
               speakerId: 'player',
               speakerName: save.profile.name,
               speakerRole: 'Dalam hati',
               expression: 'happy',
-              text: 'Aku berhenti sejenak, menenangkan diri, dan berdoa.',
+              text: 'Aku beribadah menurut agama dan kepercayaanku. Semoga hari ini aku jujur dan amanah menjaga uang teman-teman di koperasi.',
             },
+          ]);
+          setPendingAdvanceAfterDialog(false);
+          setPendingChallengeAfterDialog({ data: generateAmanah(grade), advancesStoryStep: false });
+          return;
+        }
+        if (id === 'npc_ibu') {
+          const next = nextHabit(habitLog, day, timeMinutes);
+          const tip = advice(day, diri.owned.includes('payung'));
+          setDialogLines([
+            home(
+              next
+                ? `Sudah pukul ${jam(timeMinutes)}. Kamu belum ${next.label.toLowerCase()} hari ini. Tempatnya: ${next.where.charAt(0).toLowerCase()}${next.where.slice(1)}.`
+                : timeMinutes >= BEDTIME_FROM
+                ? 'Kebiasaan hari ini sudah lengkap. Ibu bangga padamu. Selamat beristirahat!'
+                : 'Kebiasaanmu sudah bagus hari ini. Nanti malam jangan tidur terlalu larut, ya.'
+            ),
+            ...(!diri.plan && diri.dompet > 0
+              ? [home('Uang sakumu sudah dibagi belum? Ketuk fotomu di pojok kiri atas, lalu tentukan untuk makan, keperluan, dan tabungan.')]
+              : []),
+            home(`Kata radio, cuaca hari ini: ${forecast(day).charAt(0).toLowerCase()}${forecast(day).slice(1)}${tip ? ` ${tip}` : ''}`),
           ]);
           return;
         }
-        // Worship counts in itself; the story after it is an extra
-        markHabit('beribadah', 15);
-        setDialogLines([
-          {
-            speakerId: 'player',
-            speakerName: save.profile.name,
-            speakerRole: 'Dalam hati',
-            expression: 'happy',
-            text: 'Aku beribadah menurut agama dan kepercayaanku. Semoga hari ini aku jujur dan amanah menjaga uang teman-teman di koperasi.',
-          },
-        ]);
-        setPendingAdvanceAfterDialog(false);
-        setPendingChallengeAfterDialog({ data: generateAmanah(grade), advancesStoryStep: false });
-        return;
-      }
-      if (id === 'npc_ibu') {
-        const next = nextHabit(habitLog, day, timeMinutes);
-        const tip = advice(day, diri.owned.includes('payung'));
-        setDialogLines([
-          home(
-            next
-              ? `Sudah pukul ${jam(timeMinutes)}. Kamu belum ${next.label.toLowerCase()} hari ini. Tempatnya: ${next.where.charAt(0).toLowerCase()}${next.where.slice(1)}.`
-              : timeMinutes >= BEDTIME_FROM
-              ? 'Kebiasaan hari ini sudah lengkap. Ibu bangga padamu. Selamat beristirahat!'
-              : 'Kebiasaanmu sudah bagus hari ini. Nanti malam jangan tidur terlalu larut, ya.'
-          ),
-          ...(!diri.plan && diri.dompet > 0
-            ? [home('Uang sakumu sudah dibagi belum? Ketuk fotomu di pojok kiri atas, lalu tentukan untuk makan, keperluan, dan tabungan.')]
-            : []),
-          home(`Kata radio, cuaca hari ini: ${forecast(day).charAt(0).toLowerCase()}${forecast(day).slice(1)}${tip ? ` ${tip}` : ''}`),
-        ]);
-        return;
-      }
-      if (id === 'obj_sofa' || id === 'obj_bangku_sekolah' || id === 'obj_bangku_lapangan') {
-        if (diri.needs.stamina > 92) setNotice('Badanmu masih segar. Lanjutkan kegiatanmu!');
-        else care(REST.minutes, `Kamu duduk ${REST.minutes} menit. Stamina naik ${REST.gives.stamina}.`, (d) => affect(d, REST.gives));
-        return;
-      }
-      if (id === 'obj_kamar_mandi') {
-        if (diri.needs.bersih > 90) setNotice('Kamu baru saja mandi. Badanmu masih bersih.');
-        else care(10, diri.items.sabun ? `Segar! Sabun tersisa untuk ${diri.items.sabun - 1} kali mandi.` : 'Kamu mandi tanpa sabun. Beli sabun di Warung Bu Ijah, ya.', bathe);
-        return;
-      }
-      if (id === 'obj_dispenser') {
-        const { price } = GOALS.find((g) => g.id === 'botol')!;
-        if (!diri.owned.includes('botol')) setNotice(`Kamu belum punya botol minum. Tabung Rp${price.toLocaleString('id-ID')} di celengan untuk membelinya.`);
-        else if (diri.needs.minum > 92) setNotice('Botolmu masih penuh.');
-        else care(1, 'Botolmu terisi penuh, gratis. Minum naik 50.', (d) => affect(d, { minum: 50 }));
-        return;
-      }
-      if (id === 'obj_meja_makan') {
-        const meal = homeMeal(timeMinutes);
-        const hot = meal && !didToday(diri, meal) ? meal : null;
-        setChoice({
-          title: 'Meja Makan',
-          subtitle: hot ? `Ibu sudah menyiapkan ${hot}.` : 'Makanan rumah tersedia saat sarapan dan makan malam.',
-          options: [
-            {
-              label: hot ? `Siapkan ${hot} bergizi` : 'Belajar membaca label gizi',
-              about: `Baca label gizi dan hitung takarannya${hot ? ', lalu makan' : ''}. Tercatat di jurnal.`,
-              run: () => openChallenge(HABIT_JOBS.obj_meja_makan!(grade), false),
-            },
-            ...(hot
-              ? [{ label: 'Langsung makan', about: 'Mengenyangkan, tetapi tidak tercatat di jurnal.', run: () => care(15, `Nikmat! Kamu sudah ${hot}.`, (d) => affect(markToday(d, hot), HOME_MEAL)) }]
-              : []),
-            { label: 'Minum air putih', about: 'Gratis di rumah. Minum naik 50.', run: () => care(1, 'Segelas besar air putih. Minum naik 50.', (d) => affect(d, { minum: 50 })) },
-          ],
-        });
-        return;
-      }
-      if (who) {
-        const pupil = who.roams === 'siswa';
-        const met = didToday(diri, `sapa_${who.name}`);
-        setDialogLines([
-          {
-            speakerId: 'acak',
-            speakerName: who.name,
-            speakerRole: pupil ? 'Siswa SMPN 3 Besuki' : 'Warga kampung',
-            expression: met ? 'normal' : 'happy',
-            text: smallTalk(pupil, timePhase),
-            look: who.look,
-          },
-        ]);
-        if (!met) {
-          updateDiri((d) => affect(markToday(d, `sapa_${who.name}`), { ceria: 6 }));
-          setSave((prev) => (prev ? { ...prev, timeMinutes: spend(prev.timeMinutes, 2) } : prev));
-          if (pupil && Math.random() < 0.35) {
-            setPendingAdvanceAfterDialog(false);
-            setPendingChallengeAfterDialog({ data: generateTanyaTeman(who.name.split(' (')[0], grade), advancesStoryStep: false });
-          }
+        if (id === 'obj_sofa' || id === 'obj_bangku_sekolah' || id === 'obj_bangku_lapangan') {
+          if (diri.needs.stamina > 92) setNotice('Badanmu masih segar. Lanjutkan kegiatanmu!');
+          else care(REST.minutes, `Kamu duduk ${REST.minutes} menit. Stamina naik ${REST.gives.stamina}.`, (d) => affect(d, REST.gives));
+          return;
         }
-        return;
-      }
-      const habitJob = HABIT_JOBS[id];
-      if (habitJob) {
-        openChallenge(habitJob(grade), false);
-        return;
-      }
-
-      // 4. Direct Station Challenges
-      if (id === 'obj_kasir') {
-        // The prompt names whoever is at the front: "Layani Riko (Puas)"
-        const buyer = nearest?.actionLabel.match(/^Layani (.+) \(/)?.[1];
-        openChallenge(
-          Math.random() < 0.7
-            ? generateKasirLengkap(grade, 'free', buyer)
-            : generateKasirChallenge(grade, 'free', buyer ?? 'Siswa Antrean'),
-          false
-        );
-        return;
-      }
-      if (id === 'obj_papan_harga') {
-        openChallenge(generatePapanHargaChallenge(grade, 'free'), false);
-        return;
-      }
-      if (
-        id === 'obj_rak_tulis' ||
-        id === 'obj_rak_snack' ||
-        id === 'obj_rak_atribut'
-      ) {
-        if (save.chapter >= 2 && Math.random() < 0.45) {
-          soundFX.playNotification();
-          openChallenge(generateRandomEventChallenge(grade), false);
-        } else {
-          openChallenge(generatePapanHargaChallenge(grade, 'free'), false);
+        if (id === 'obj_kamar_mandi') {
+          if (diri.needs.bersih > 90) setNotice('Kamu baru saja mandi. Badanmu masih bersih.');
+          else care(10, diri.items.sabun ? `Segar! Sabun tersisa untuk ${diri.items.sabun - 1} kali mandi.` : 'Kamu mandi tanpa sabun. Beli sabun di Warung Bu Ijah, ya.', bathe);
+          return;
         }
-        return;
-      }
-      if (id === 'npc_pak_darto') {
-        openChallenge(
-          generateGrosirChallenge(grade, save.cash, 'free'),
-          false
-        );
-        return;
-      }
-
-      const job = STATION_JOBS[id];
-      const seller = SELLERS[id];
-      if (job && seller) {
-        const { name, seller: person, open, items } = SHOPS[seller.shop];
-        if (timeMinutes >= open[0] && timeMinutes < open[1]) {
+        if (id === 'obj_dispenser') {
+          const { price } = GOALS.find((g) => g.id === 'botol')!;
+          if (!diri.owned.includes('botol')) setNotice(`Kamu belum punya botol minum. Tabung Rp${price.toLocaleString('id-ID')} di celengan untuk membelinya.`);
+          else if (diri.needs.minum > 92) setNotice('Botolmu masih penuh.');
+          else care(1, 'Botolmu terisi penuh, gratis. Minum naik 50.', (d) => affect(d, { minum: 50 }));
+          return;
+        }
+        if (id === 'obj_meja_makan') {
+          const meal = homeMeal(timeMinutes);
+          const hot = meal && !didToday(diri, meal) ? meal : null;
           setChoice({
-            title: name,
-            subtitle: 'Ada yang bisa dibantu?',
+            title: 'Meja Makan',
+            subtitle: hot ? `Ibu sudah menyiapkan ${hot}.` : 'Makanan rumah tersedia saat sarapan dan makan malam.',
             options: [
-              { label: 'Belanja untuk diri sendiri', about: `${items.slice(0, 3).map((i) => i.label).join(', ')}, dan lainnya. Memakai uang sakumu.`, run: () => setShopOpen(seller.shop) },
-              { label: `Bantu ${person}`, about: seller.job, run: () => openChallenge(job(grade), false) },
+              {
+                label: hot ? `Siapkan ${hot} bergizi` : 'Belajar membaca label gizi',
+                about: `Baca label gizi dan hitung takarannya${hot ? ', lalu makan' : ''}. Tercatat di jurnal.`,
+                run: () => openChallenge(HABIT_JOBS.obj_meja_makan!(grade), false),
+              },
+              ...(hot
+                ? [{ label: 'Langsung makan', about: 'Mengenyangkan, tetapi tidak tercatat di jurnal.', run: () => care(15, `Nikmat! Kamu sudah ${hot}.`, (d) => affect(markToday(d, hot), HOME_MEAL)) }]
+                : []),
+              { label: 'Minum air putih', about: 'Gratis di rumah. Minum naik 50.', run: () => care(1, 'Segelas besar air putih. Minum naik 50.', (d) => affect(d, { minum: 50 })) },
             ],
           });
           return;
         }
-      }
-      if (job) {
-        openChallenge(job(grade), false);
+        if (who) {
+          const pupil = who.roams === 'siswa';
+          const met = didToday(diri, `sapa_${who.name}`);
+          setDialogLines([
+            {
+              speakerId: 'acak',
+              speakerName: who.name,
+              speakerRole: pupil ? 'Siswa SMPN 3 Besuki' : 'Warga kampung',
+              expression: met ? 'normal' : 'happy',
+              text: smallTalk(pupil, timePhase),
+              look: who.look,
+            },
+          ]);
+          if (!met) {
+            updateDiri((d) => affect(markToday(d, `sapa_${who.name}`), { ceria: 6 }));
+            setSave((prev) => (prev ? { ...prev, timeMinutes: spend(prev.timeMinutes, 2) } : prev));
+            if (pupil && Math.random() < 0.35) {
+              setPendingAdvanceAfterDialog(false);
+              setPendingChallengeAfterDialog({ data: generateTanyaTeman(who.name.split(' (')[0], grade), advancesStoryStep: false });
+            }
+          }
+          return;
+        }
+        const habitJob = HABIT_JOBS[id];
+        if (habitJob) {
+          openChallenge(habitJob(grade), false);
+          return;
+        }
+
+        // 4. Direct Station Challenges
+        if (id === 'obj_kasir') {
+          // The prompt names whoever is at the front: "Layani Riko (Puas)"
+          const buyer = nearest?.actionLabel.match(/^Layani (.+) \(/)?.[1];
+          openChallenge(
+            Math.random() < 0.7
+              ? generateKasirLengkap(grade, 'free', buyer)
+              : generateKasirChallenge(grade, 'free', buyer ?? 'Siswa Antrean'),
+            false
+          );
+          return;
+        }
+        if (id === 'obj_papan_harga') {
+          openChallenge(generatePapanHargaChallenge(grade, 'free'), false);
+          return;
+        }
+        if (
+          id === 'obj_rak_tulis' ||
+          id === 'obj_rak_snack' ||
+          id === 'obj_rak_atribut'
+        ) {
+          if (save.chapter >= 2 && Math.random() < 0.45) {
+            soundFX.playNotification();
+            openChallenge(generateRandomEventChallenge(grade), false);
+          } else {
+            openChallenge(generatePapanHargaChallenge(grade, 'free'), false);
+          }
+          return;
+        }
+        if (id === 'npc_pak_darto') {
+          openChallenge(
+            generateGrosirChallenge(grade, save.cash, 'free'),
+            false
+          );
+          return;
+        }
+
+        const job = STATION_JOBS[id];
+        const seller = SELLERS[id];
+        if (job && seller) {
+          const { name, seller: person, open, items } = SHOPS[seller.shop];
+          if (timeMinutes >= open[0] && timeMinutes < open[1]) {
+            setChoice({
+              title: name,
+              subtitle: 'Ada yang bisa dibantu?',
+              options: [
+                { label: 'Belanja untuk diri sendiri', about: `${items.slice(0, 3).map((i) => i.label).join(', ')}, dan lainnya. Memakai uang sakumu.`, run: () => setShopOpen(seller.shop) },
+                { label: `Bantu ${person}`, about: seller.job, run: () => openChallenge(job(grade), false) },
+              ],
+            });
+            return;
+          }
+        }
+        if (job) {
+          openChallenge(job(grade), false);
+          return;
+        }
+
+        // 5. Casual NPC Chats with expressions
+        const hintLine = save.storyCompleted
+          ? 'Ayo terus kembangkan koperasi kita. Bu Rahma bisa menilainya lagi kapan saja.'
+          : `Jangan lupa tujuan kita sekarang: ${activeStep?.objective ?? ''}`;
+
+        if (id === 'npc_bu_rahma' && save.storyCompleted) {
+          const next = nextStage(coopStage(save));
+          setChoice({
+            title: 'Bu Rahma',
+            subtitle: 'Guru Pembina Koperasi',
+            options: [
+              { label: 'Minta koperasi dinilai lagi', about: 'Rapat Anggota menilai keadaan koperasi sekarang.', run: () => setEndingModalOpen(true) },
+              {
+                label: next ? `Lihat syarat tahap ${next.name}` : 'Lihat tahap koperasi',
+                about: 'Membuka papan Kembangkan Koperasi.',
+                run: () => setUpgradeShopOpen(true),
+              },
+            ],
+          });
+        } else if (id === 'npc_bu_rahma') {
+          setDialogLines([
+            {
+              speakerId: 'bu_rahma',
+              speakerName: 'Bu Rahma',
+              speakerRole: 'Guru Pembina Koperasi',
+              expression: save.satisfaction >= 3.5 ? 'happy' : 'annoyed',
+              text: `Semangat terus, ${save.profile.name}! ${hintLine}`,
+            },
+          ]);
+        } else if (id === 'npc_sari') {
+          setDialogLines([
+            {
+              speakerId: 'sari',
+              speakerName: 'Sari',
+              speakerRole: 'Bendahara Koperasi',
+              expression: save.chapter === 4 ? 'annoyed' : 'happy',
+              text: `Hai ${save.profile.name}! Aku lagi merapikan nota koperasi nih. ${hintLine}`,
+            },
+          ]);
+        } else if (id === 'npc_dimas') {
+          setDialogLines([
+            {
+              speakerId: 'dimas',
+              speakerName: 'Dimas',
+              speakerRole: 'Ketua OSIS',
+              expression: 'happy',
+              text: `Halo ${save.profile.name}! OSIS selalu siap dukung koperasi sekolah. ${hintLine}`,
+            },
+          ]);
+        }
+      };
+      const stop = bonusStop(bonus);
+      if (stop?.at.id === id && isOpen(id, save.timeMinutes)) {
+        const { mission } = stop;
+        if (bonus.active!.solved) {
+          setDialogLines([bonusLine(stop.at, mission.then!.says), bonusLine(stop.at, mission.thanks)]);
+          payBonus(mission);
+        } else openChallenge(mission.make(save.profile.gradeLevel), false);
         return;
       }
-
-      // 5. Casual NPC Chats with expressions
-      const hintLine = save.storyCompleted
-        ? 'Ayo terus kembangkan koperasi kita. Bu Rahma bisa menilainya lagi kapan saja.'
-        : `Jangan lupa tujuan kita sekarang: ${activeStep?.objective ?? ''}`;
-
-      if (id === 'npc_bu_rahma' && save.storyCompleted) {
-        const next = nextStage(coopStage(save));
+      const wish = who ? undefined : askers(bonus, save.day, save).find((m) => m.from.id === id);
+      if (wish && isOpen(id, save.timeMinutes)) {
+        const pay = rewardOf(bonus, wish);
         setChoice({
-          title: 'Bu Rahma',
-          subtitle: 'Guru Pembina Koperasi',
+          title: wish.from.name,
+          subtitle: `“${wish.ask}”`,
           options: [
-            { label: 'Minta koperasi dinilai lagi', about: 'Rapat Anggota menilai keadaan koperasi sekarang.', run: () => setEndingModalOpen(true) },
             {
-              label: next ? `Lihat syarat tahap ${next.name}` : 'Lihat tahap koperasi',
-              about: 'Membuka papan Kembangkan Koperasi.',
-              run: () => setUpgradeShopOpen(true),
+              label: `Terima misi bonus: ${wish.title}`,
+              about: `Hadiah ${pay.score} skor dan Rp${pay.saku.toLocaleString('id-ID')} uang saku.${wish.then ? ` Setelah dihitung, hasilnya diantar ke ${wish.then.to.name}.` : ''}`,
+              run: () => {
+                updateBonus(takeBonus(bonus, wish.id));
+                openChallenge(wish.make(save.profile.gradeLevel), false);
+              },
             },
+            { label: 'Nanti saja, ada keperluan lain', about: `Lanjut ke urusan biasa dengan ${wish.from.name}.`, run: routine },
           ],
         });
-      } else if (id === 'npc_bu_rahma') {
-        setDialogLines([
-          {
-            speakerId: 'bu_rahma',
-            speakerName: 'Bu Rahma',
-            speakerRole: 'Guru Pembina Koperasi',
-            expression: save.satisfaction >= 3.5 ? 'happy' : 'annoyed',
-            text: `Semangat terus, ${save.profile.name}! ${hintLine}`,
-          },
-        ]);
-      } else if (id === 'npc_sari') {
-        setDialogLines([
-          {
-            speakerId: 'sari',
-            speakerName: 'Sari',
-            speakerRole: 'Bendahara Koperasi',
-            expression: save.chapter === 4 ? 'annoyed' : 'happy',
-            text: `Hai ${save.profile.name}! Aku lagi merapikan nota koperasi nih. ${hintLine}`,
-          },
-        ]);
-      } else if (id === 'npc_dimas') {
-        setDialogLines([
-          {
-            speakerId: 'dimas',
-            speakerName: 'Dimas',
-            speakerRole: 'Ketua OSIS',
-            expression: 'happy',
-            text: `Halo ${save.profile.name}! OSIS selalu siap dukung koperasi sekolah. ${hintLine}`,
-          },
-        ]);
+        return;
       }
+      routine();
     },
     [
       save,
@@ -1368,6 +1498,9 @@ export default function App() {
       diri,
       updateDiri,
       care,
+      bonus,
+      updateBonus,
+      payBonus,
     ]
   );
 
@@ -1574,9 +1707,9 @@ export default function App() {
 
     if (advancesStoryStep && activeStep) {
       const closingMap: Record<string, string> = {
-        b1_go_wholesale: 'b1_complete_after',
+        b1_kemas: 'b1_complete_after',
         b2_price_board: 'b2_complete_after',
-        b3_cashier_rush: 'b3_complete_after',
+        b3_pesan_stok: 'b3_complete_after',
         b4_audit_kasir: 'b4_complete_after',
         b5_plan_order: 'b5_complete_after',
         b6_shu_kasir: 'b6_epilogue',
@@ -1587,6 +1720,17 @@ export default function App() {
         setPendingAdvanceAfterDialog(true);
       } else {
         advanceStoryStep();
+      }
+    } else if (bonus.active && data.id === `bonus_${bonus.active.id}`) {
+      const mission = bonusById(bonus.active.id)!;
+      if (mission.then) {
+        const { to, task } = mission.then;
+        updateBonus({ ...bonus, active: { id: mission.id, solved: true } });
+        setGuide({ id: to.id, label: to.name, map: to.map });
+        setDialogLines([bonusLine(mission.from, `Hitunganmu tepat, terima kasih! Satu hal lagi: ${task.charAt(0).toLowerCase()}${task.slice(1)}. Ikuti panah kuning, ya.`)]);
+      } else {
+        setDialogLines([bonusLine(mission.from, mission.thanks)]);
+        payBonus(mission);
       }
     } else if (data.stationKind !== 'event' && data.stationKind !== 'kebiasaan' && Math.random() < 0.25) {
       window.setTimeout(() => {
@@ -1640,6 +1784,9 @@ export default function App() {
     clearSaveState(uid);
     clearHabitLog(uid);
     setHabitLog(EMPTY_LOG);
+    clearBonus(uid);
+    setBonus(EMPTY_BONUS);
+    setReward(null);
     clearDiri(uid);
     setDiri(newDiri(1));
     setGuide(null);
@@ -1677,6 +1824,7 @@ export default function App() {
       satisfaction: save.satisfaction,
       activeTargetId: guide?.id ?? activeStep?.targetId ?? null,
       activeTargetMap: guide ? guide.map ?? 'school' : activeStep?.targetMap ?? null,
+      askers: askers(bonus, save.day, save).map((m) => m.from.id),
       paused: isOverlayPaused,
       queueTimerEnabled: save.queueTimerEnabled,
       cashierFeedbackSeq: cashierFeedback.seq,
@@ -1703,6 +1851,7 @@ export default function App() {
     tired,
     weather,
     diri.owned,
+    bonus,
   ]);
 
   if (screen === 'TITLE' || !save || !bridgeState) {
@@ -1719,6 +1868,11 @@ export default function App() {
         onJoinBoard={handleJoinBoard}
         displayPreference={displayPreference}
         displayDevice={displayDevice}
+        hasTouch={hasTouch}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={() => {
+          void handleToggleFullscreen();
+        }}
         onGoogleSignIn={() => {
           void handleGoogleSignIn();
         }}
@@ -1777,6 +1931,8 @@ export default function App() {
         nextGoal={nextGoal}
         habitsDone={doneOn(habitLog, save.day).length}
         guideLabel={guide?.label ?? null}
+        bonusTask={bonusStop(bonus)?.task ?? null}
+        bonusOpen={askers(bonus, save.day, save).filter((m) => !bonus.done[m.id]).length}
         activeStep={activeStep}
         storyCompleted={save.storyCompleted}
         displayDevice={displayDevice}
@@ -1821,6 +1977,8 @@ export default function App() {
       )}
 
       {choice && <ChoiceModal choice={choice} displayDevice={displayDevice} onClose={() => setChoice(null)} />}
+
+      {reward && !dialogLines && <BonusReward reward={reward} displayDevice={displayDevice} onClose={() => { setReward(null); soundFX.playSuccess(); setCoinBurstSeq((n) => n + 1); }} />}
 
       {shopOpen && (
         <BelanjaModal
@@ -1985,6 +2143,12 @@ export default function App() {
         save={save}
         activeStep={activeStep}
         literasi={habitLog.literasi}
+        bonus={bonus}
+        onGuideBonus={guideBonus}
+        onDropBonus={() => {
+          updateBonus(dropBonus(bonus));
+          setGuide(null);
+        }}
         displayDevice={displayDevice}
       />
 

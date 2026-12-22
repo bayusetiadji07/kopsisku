@@ -42,6 +42,9 @@ interface GameHUDProps {
   habitsDone: number;
   /** Where the arrow is leading, when it is not the story. */
   guideLabel: string | null;
+  /** The favour in hand, and how many are waiting to be asked for. */
+  bonusTask: string | null;
+  bonusOpen: number;
   activeStep: QuestStep | null;
   storyCompleted: boolean;
   displayDevice: ResolvedDevice;
@@ -146,6 +149,8 @@ export function GameHUD({
   nextGoal,
   habitsDone,
   guideLabel,
+  bonusTask,
+  bonusOpen,
   activeStep,
   storyCompleted,
   displayDevice,
@@ -177,7 +182,7 @@ export function GameHUD({
 
   const buttons = (
     <>
-      <HudButton icon={BookOpen} label="Misi" tint="#B45309" wide={wide} big={isIfp} onClick={onOpenQuestLog} aria="Buku misi dan rekap" />
+      <HudButton icon={BookOpen} label="Misi" badge={bonusOpen ? (wide ? `${bonusOpen} bonus` : `${bonusOpen}`) : undefined} tint="#B45309" wide={wide} big={isIfp} onClick={onOpenQuestLog} aria={`Buku misi dan rekap${bonusOpen ? `, ${bonusOpen} misi bonus tersedia` : ''}`} />
       <HudButton icon={HeartPulse} label="Kebiasaan" badge={`${habitsDone}/7`} tint="#0F766E" wide={wide} big={isIfp} onClick={onOpenJournal} aria={`Jurnal 7 Kebiasaan, ${habitsDone} dari 7 selesai`} />
       <HudButton icon={Store} label="Kembangkan" tint="#1D4ED8" wide={wide} big={isIfp} onClick={onOpenUpgradeShop} aria="Kembangkan koperasi" />
       <HudButton icon={Menu} label="Menu" tint="#5D473A" wide={wide} big={isIfp} onClick={onOpenMenu} />
@@ -250,6 +255,9 @@ export function GameHUD({
             <span className={`font-semibold leading-snug ${isIfp ? 'block text-base' : small ? `text-xs ${isCompactHeight ? 'line-clamp-1' : 'line-clamp-2'}` : 'block text-sm'}`}>
               {storyCompleted ? nextGoal : activeStep?.objective}
             </span>
+          )}
+          {bonusTask && !guideLabel && (
+            <span className={`block font-semibold leading-snug text-[#FDE68A] line-clamp-1 ${isIfp ? 'text-sm' : 'text-xs'}`}>Bonus: {bonusTask}</span>
           )}
         </button>
       </div>

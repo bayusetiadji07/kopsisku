@@ -12,6 +12,8 @@ export interface EndingInputs {
   challengesSolved: number;
   satisfaction: number;
   upgrades: KoperasiUpgrades;
+  /** Points per category hold answers only, without the score for favours. */
+  categoryStats?: Record<string, { points: number }>;
 }
 
 /**
@@ -35,10 +37,12 @@ const TIER_ORDER: EndingTier[] = ['pas_pasan', 'cukup', 'baik'];
  * Deliberately the average and not `numeracyPoints` itself: the running
  * total climbs with every extra free-roam challenge whether or not the
  * player understood any of them, so grading on it would reward grinding.
- * The average only climbs by answering well.
+ * The average only climbs by answering well. Score for favours is left out
+ * for the same reason.
  */
 export function numeracyAverage(save: EndingInputs): number {
-  return Math.min(100, save.numeracyPoints / Math.max(1, save.challengesSolved));
+  const answered = Object.values(save.categoryStats ?? {}).reduce((n, c) => n + c.points, 0);
+  return Math.min(100, (answered || save.numeracyPoints) / Math.max(1, save.challengesSolved));
 }
 
 export function getNumeracyGrade(average: number): NumeracyGrade {

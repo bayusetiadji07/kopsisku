@@ -1,0 +1,190 @@
+/*
+ * The start screen fits the window instead of scrolling as a page. It has three
+ * shapes: stacked (upright phone or tablet), side by side (a phone on its side,
+ * a small laptop) and three columns (a big screen). Only the paper form may
+ * scroll, and its main button never leaves the view.
+ */
+
+/* Everything here is sized in rem, so a big board gets a big menu. */
+html:has(.title-root) {
+  font-size: clamp(1rem, min(2.1vh, 1.25vw), 3rem);
+}
+@media (orientation: portrait) {
+  html:has(.title-root) {
+    font-size: clamp(1rem, min(1.45vh, 2.2vw), 2.5rem);
+  }
+}
+
+.title-stage {
+  position: relative;
+  z-index: 10;
+  height: 100%;
+  width: 100%;
+  margin-inline: auto;
+  max-width: 84rem;
+  display: grid;
+  gap: 0.625rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(5rem, 1fr) minmax(0, auto) auto;
+  grid-template-areas: 'brand' 'card' 'side';
+}
+.title-brand { grid-area: brand; }
+.title-card { grid-area: card; }
+.title-side { grid-area: side; }
+
+.title-card {
+  min-height: 0;
+  width: 100%;
+  max-width: 36rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+}
+.title-side {
+  width: 100%;
+  max-width: 36rem;
+  margin-inline: auto;
+  display: grid;
+  gap: 0.625rem;
+}
+
+@media (orientation: landscape) {
+  .title-stage {
+    column-gap: 1rem;
+    grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: 'brand card' 'side card';
+  }
+  .title-card {
+    align-self: center;
+    max-height: 100%;
+    max-width: 40rem;
+  }
+}
+
+@media (min-width: 1180px) and (min-height: 640px) and (orientation: landscape) {
+  .title-stage {
+    column-gap: 1.25rem;
+    grid-template-columns: 17rem minmax(0, 1fr) minmax(0, 1.55fr);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'side brand card';
+  }
+  .title-side { align-self: center; }
+}
+
+.title-tools {
+  display: grid;
+  gap: 0.5rem;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+/* ---- Logo and students share whatever room is left over ---- */
+
+.title-brand {
+  container-type: size;
+  min-height: 0;
+  min-width: 0;
+}
+.title-brand-in {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4cqw;
+  --logo: min(12cqw, 29cqh);
+  --kids: 100cqh;
+}
+@container (min-height: 13rem) {
+  .title-brand-in {
+    flex-direction: column;
+    justify-content: space-evenly;
+    gap: 0;
+    --logo: min(17cqw, 12.5cqh, 6.5rem);
+    --kids: min(56cqh, 108cqw);
+  }
+}
+.title-kids {
+  height: var(--kids);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.25rem;
+}
+/* A narrow strip has room for the name only */
+@container (max-width: 18rem) and (max-height: 12.99rem) {
+  .title-brand-in { --logo: min(17cqw, 27cqh); }
+  .title-kids { display: none; }
+}
+.title-kids img {
+  height: 94%;
+  width: auto;
+}
+
+.title-logo { font-size: var(--logo); line-height: 1; }
+.title-logo .tag { font-size: max(0.6875rem, 0.21em); }
+.title-logo .awning { width: 2.6em; height: 0.83em; margin-top: -0.1em; }
+.title-logo .cup { width: 1.05em; height: 1.05em; }
+.title-logo .word { font-size: 1em; line-height: 1; }
+
+/* ---- Form ---- */
+
+.title-form {
+  display: grid;
+  gap: 0.625rem;
+}
+.title-ribbon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.375rem;
+  padding: 0.25rem 1rem;
+  border-radius: 0.375rem 999px 999px 0.375rem;
+  border: 1px solid rgb(202 138 4 / 0.45);
+  background: linear-gradient(90deg, #fde047, #fef08a, #fef9c3);
+  color: #3e2723;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+/* Little height or width: labels lose their ribbon */
+@media (max-height: 560px), (max-width: 480px) {
+  .title-form { gap: 0.5rem; }
+  .title-ribbon {
+    padding: 0;
+    margin-bottom: 0.25rem;
+    border: 0;
+    background: none;
+    font-size: 0.8125rem;
+  }
+}
+/* A phone on its side: narrow left column, form in two columns if it fits */
+@media (max-height: 560px) and (orientation: landscape) {
+  .title-stage {
+    gap: 0.5rem 0.75rem;
+    grid-template-columns: minmax(0, 0.42fr) minmax(0, 1fr);
+  }
+  .title-tools { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-height: 560px) and (min-width: 660px) and (orientation: landscape) {
+  .title-form {
+    column-gap: 0.875rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+  .title-who { gap: 0.25rem; padding-inline: 0.25rem; font-size: 0.75rem; }
+}
+@media (max-height: 560px) and (min-width: 660px) and (max-width: 839px) and (orientation: landscape) {
+  .title-who { justify-content: center; }
+  .title-who > :not(.title-who-name):not(.title-tick) { display: none; }
+  .title-form button { padding-inline: 0; }
+  .title-form small { font-size: 0.6875rem; }
+  .title-form { gap: 0.375rem 0.75rem; }
+}
+/* The tick must not cover the number of the year */
+@media (max-height: 560px) and (orientation: landscape) {
+  .title-tick {
+    top: -0.5rem;
+    right: -0.5rem;
+    width: 1rem;
+    height: 1rem;
+  }
+}

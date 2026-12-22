@@ -109,6 +109,17 @@ export const STORY_STEPS: QuestStep[] = [
     targetMap: 'school',
   },
   {
+    id: 'b1_anggaran',
+    chapter: 1,
+    chapterTitle: 'Bab 1 · Rak yang Kosong',
+    objective: 'Susun anggaran belanja bersama Sari',
+    hint: 'Sari ada di dalam Koperasi. Sisihkan dana cadangan dulu sebelum menghitung belanja.',
+    targetId: 'npc_sari',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b1_anggaran',
+  },
+  {
     id: 'b1_go_wholesale',
     chapter: 1,
     chapterTitle: 'Bab 1 · Rak yang Kosong',
@@ -118,6 +129,17 @@ export const STORY_STEPS: QuestStep[] = [
     targetMap: 'wholesale',
     requiresChallenge: true,
     challengeId: 'challenge_b1_grosir',
+  },
+  {
+    id: 'b1_kemas',
+    chapter: 1,
+    chapterTitle: 'Bab 1 · Rak yang Kosong',
+    objective: 'Kemas ulang barang karungan di timbangan Toko Grosir',
+    hint: 'Timbangan ada di sisi kanan Toko Grosir Pak Darto. Membeli karungan lalu mengemasnya sendiri lebih hemat.',
+    targetId: 'obj_timbangan',
+    targetMap: 'wholesale',
+    requiresChallenge: true,
+    challengeId: 'challenge_b1_kemas',
   },
   {
     id: 'b2_talk_sari',
@@ -151,6 +173,28 @@ export const STORY_STEPS: QuestStep[] = [
     challengeId: 'challenge_b2_warung',
   },
   {
+    id: 'b2_pasar',
+    chapter: 2,
+    chapterTitle: 'Bab 2 · Harga yang Adil',
+    objective: 'Bandingkan diskon bertingkat di Pasar Pagi',
+    hint: 'Lapak Bang Jali ada di pasar, di seberang jalan sebelah timur. Diskon 20% lalu 10% tidak sama dengan 30%.',
+    targetId: 'npc_bang_jali',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b2_pasar',
+  },
+  {
+    id: 'b2_poster',
+    chapter: 2,
+    chapterTitle: 'Bab 2 · Harga yang Adil',
+    objective: 'Periksa poster promosi bersama Bu Nila',
+    hint: 'Kelas Bu Nila ada di sisi barat sekolah. Poster yang baik menarik sekaligus jujur.',
+    targetId: 'npc_bu_nila',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b2_poster',
+  },
+  {
     id: 'b2_price_board',
     chapter: 2,
     chapterTitle: 'Bab 2 · Harga yang Adil',
@@ -169,6 +213,17 @@ export const STORY_STEPS: QuestStep[] = [
     hint: 'Temui Bu Rahma sebelum melayani antrean pembeli di Koperasi.',
     targetId: 'npc_bu_rahma',
     targetMap: 'school',
+  },
+  {
+    id: 'b3_piket',
+    chapter: 3,
+    chapterTitle: 'Bab 3 · Jam Istirahat yang Sibuk',
+    objective: 'Susun jadwal piket kasir bersama Sari',
+    hint: 'Sari ada di dalam Koperasi. Semua pengurus harus mendapat giliran yang sama banyak.',
+    targetId: 'npc_sari',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b3_piket',
   },
   {
     id: 'b3_kedaluwarsa',
@@ -204,6 +259,17 @@ export const STORY_STEPS: QuestStep[] = [
     challengeId: 'challenge_b3_istirahat',
   },
   {
+    id: 'b3_pesan_stok',
+    chapter: 3,
+    chapterTitle: 'Bab 3 · Jam Istirahat yang Sibuk',
+    objective: 'Pesan stok lewat HP di gudang sebelum rak kosong',
+    hint: 'Gudang ada di sebelah timur kantin. Hitung kebutuhan sampai pesanan datang.',
+    targetId: 'obj_gudang',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b3_stok',
+  },
+  {
     id: 'b4_sari_panic',
     chapter: 4,
     chapterTitle: 'Bab 4 · Buku Kas yang Hilang',
@@ -211,6 +277,17 @@ export const STORY_STEPS: QuestStep[] = [
     hint: 'Bicara dengan Sari di dalam Koperasi.',
     targetId: 'npc_sari',
     targetMap: 'school',
+  },
+  {
+    id: 'b4_laci',
+    chapter: 4,
+    chapterTitle: 'Bab 4 · Buku Kas yang Hilang',
+    objective: 'Hitung uang di laci kasir',
+    hint: 'Buka Meja Kasir. Pisahkan modal kembalian dari hasil penjualan.',
+    targetId: 'obj_kasir',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b4_laci',
   },
   {
     id: 'b4_stok_opname',
@@ -235,6 +312,17 @@ export const STORY_STEPS: QuestStep[] = [
     challengeId: 'challenge_b4_utang',
   },
   {
+    id: 'b4_survei',
+    chapter: 4,
+    chapterTitle: 'Bab 4 · Buku Kas yang Hilang',
+    objective: 'Olah angket kepuasan pembeli bersama Dimas',
+    hint: 'Dimas ada di tepi lapangan sekolah dengan hasil angket OSIS.',
+    targetId: 'npc_dimas',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b4_survei',
+  },
+  {
     id: 'b4_audit_kasir',
     chapter: 4,
     chapterTitle: 'Bab 4 · Buku Kas yang Hilang',
@@ -253,6 +341,17 @@ export const STORY_STEPS: QuestStep[] = [
     hint: 'Dimas menunggu di tepi lapangan untuk membahas pesanan Pentas Seni.',
     targetId: 'npc_dimas',
     targetMap: 'school',
+  },
+  {
+    id: 'b5_impas',
+    chapter: 5,
+    chapterTitle: 'Bab 5 · Pesanan OSIS',
+    objective: 'Hitung berapa tiket Pentas Seni yang harus terjual',
+    hint: 'Bicara lagi dengan Dimas. Cari titik impas acara itu.',
+    targetId: 'npc_dimas',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b5_impas',
   },
   {
     id: 'b5_titipan',
@@ -275,6 +374,17 @@ export const STORY_STEPS: QuestStep[] = [
     targetMap: 'school',
     requiresChallenge: true,
     challengeId: 'challenge_b5_kebun',
+  },
+  {
+    id: 'b5_stan',
+    chapter: 5,
+    chapterTitle: 'Bab 5 · Pesanan OSIS',
+    objective: 'Rancang denah stan bazar bersama Pak RT',
+    hint: 'Pak RT ada di balai warga, di selatan kampung. Baca skala denahnya dengan teliti.',
+    targetId: 'npc_pak_rt',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b5_stan',
   },
   {
     id: 'b5_plan_order',
@@ -317,6 +427,28 @@ export const STORY_STEPS: QuestStep[] = [
     targetMap: 'school',
     requiresChallenge: true,
     challengeId: 'challenge_b6_data',
+  },
+  {
+    id: 'b6_laba_rugi',
+    chapter: 6,
+    chapterTitle: 'Bab 6 · Hari Pembagian SHU',
+    objective: 'Susun laporan laba rugi bersama Sari',
+    hint: 'Sari sudah mengumpulkan semua catatan satu semester di dalam Koperasi.',
+    targetId: 'npc_sari',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b6_laba',
+  },
+  {
+    id: 'b6_kuorum',
+    chapter: 6,
+    chapterTitle: 'Bab 6 · Hari Pembagian SHU',
+    objective: 'Baca undangan Rapat Anggota bersama Bu Nila',
+    hint: 'Kelas Bu Nila ada di sisi barat sekolah. Rapat hanya sah bila syaratnya terpenuhi.',
+    targetId: 'npc_bu_nila',
+    targetMap: 'school',
+    requiresChallenge: true,
+    challengeId: 'challenge_b6_kuorum',
   },
   {
     id: 'b6_shu_kasir',
@@ -383,7 +515,7 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           speakerName: 'Sari',
           speakerRole: 'Bendahara Koperasi',
           expression: 'normal',
-          text: 'Ayo belanja stok ke Toko Grosir Pak Darto lewat jalan timur sekolah! Hati-hati, Pak Darto sering menjual per lusin/kodi/gros dan kadang pasang "promo" yang lebih mahal!',
+          text: 'Nanti kita belanja di Toko Grosir Pak Darto lewat jalan timur sekolah. Hati-hati, ia menjual per lusin, kodi, dan gros, dan "promo"-nya kadang malah lebih mahal!',
         },
       ];
     case 'b1_go_wholesale':
@@ -413,7 +545,7 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           speakerName: 'Sari',
           speakerRole: 'Bendahara Koperasi',
           expression: 'happy',
-          text: `Hore! Kardus barang dari Pak Darto sudah masuk dan rak penuh lagi! Sekarang periksa Papan Harga untuk menghitung harga jual yang adil (bulatkan ke Rp500 terdekat).`,
+          text: `Hore! Kardus barang dari Pak Darto sudah masuk dan rak penuh lagi! Sekarang kita tentukan harga jual yang adil. Mulai dari menghitung modal tiap barang, ya.`,
         },
       ];
     case 'b2_hpp_margin':
@@ -580,7 +712,7 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           speakerName: 'Bu Rahma',
           speakerRole: 'Guru Pembina Koperasi',
           expression: 'happy',
-          text: `Kita sampai di akhir semester, ${p}. Tugas terakhir sebelum Rapat Anggota: hitung pembagian SHU proporsional berdasarkan jasa modal & jasa usaha untuk 5 anggota di Meja Kasir.`,
+          text: `Kita sampai di akhir semester, ${p}. Sebelum Rapat Anggota kita rapikan dulu semua angkanya: simpanan, data pembeli, laporan laba rugi, lalu pembagian SHU yang adil.`,
         },
       ];
     case 'b6_simpanan':
@@ -687,6 +819,60 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           expression: 'normal',
           text: `Data itu seperti buku: ada ceritanya kalau kita mau membaca. Coba baca grafik ini untuk laporan akhir semester.`,
         },
+      ];
+    case 'b1_anggaran':
+      return [
+        { speakerId: 'sari', speakerName: 'Sari', speakerRole: 'Bendahara Koperasi', expression: 'normal', text: `Sebelum berangkat, kita susun anggaran dulu, ${p}. Kas kita sedikit, jadi salah belanja sekali saja bisa repot.` },
+        { speakerId: 'sari', speakerName: 'Sari', speakerRole: 'Bendahara Koperasi', expression: 'happy', text: `Bu Rahma meninggalkan catatan di lemari kas. Ayo kita baca bersama.` },
+      ];
+    case 'b1_kemas':
+      return [
+        { speakerId: 'pak_darto', speakerName: 'Pak Darto', speakerRole: 'Pemilik Toko Grosir', expression: 'happy', text: `Mau lebih hemat lagi, ${p}? Beli karungan, lalu kemas sendiri di timbangan ini. Asal hitungannya benar, untungnya lumayan.` },
+      ];
+    case 'b2_pasar':
+      return [
+        { speakerId: 'bang_jali', speakerName: 'Bang Jali', speakerRole: 'Pedagang Pasar Pagi', expression: 'happy', text: `Mampir, ${p}! Lapak Abang lagi banting harga. Ada diskon, masih ditambah diskon lagi!` },
+        { speakerId: 'bang_jali', speakerName: 'Bang Jali', speakerRole: 'Pedagang Pasar Pagi', expression: 'normal', text: `Tapi jangan asal senang. Hitung dulu, benar tidak lebih murah dari lapak sebelah.` },
+      ];
+    case 'b2_poster':
+      return [
+        { speakerId: 'bu_nila', speakerName: 'Bu Nila', speakerRole: 'Guru Bahasa Indonesia', expression: 'happy', text: `Koperasi mau memasang poster di mading? Ibu bantu periksa bahasanya, ${p}.` },
+        { speakerId: 'bu_nila', speakerName: 'Bu Nila', speakerRole: 'Guru Bahasa Indonesia', expression: 'normal', text: `Teks persuasif boleh membujuk, tetapi isinya harus benar. Angka diskonnya juga harus tepat.` },
+      ];
+    case 'b3_piket':
+      return [
+        { speakerId: 'sari', speakerName: 'Sari', speakerRole: 'Bendahara Koperasi', expression: 'annoyed', text: `Kemarin aku menjaga kasir sendirian sampai tidak sempat makan, ${p}. Kita perlu jadwal piket yang adil.` },
+        { speakerId: 'sari', speakerName: 'Sari', speakerRole: 'Bendahara Koperasi', expression: 'normal', text: `Ini hasil kesepakatan pengurus. Tolong susun pembagiannya.` },
+      ];
+    case 'b3_pesan_stok':
+      return [
+        { speakerId: 'player', speakerName: p, speakerRole: 'Pengurus Koperasi', expression: 'normal', text: `Istirahat tadi ramai sekali. Kalau stok tidak dipesan sekarang, rak bisa kosong sebelum kiriman datang.` },
+      ];
+    case 'b4_laci':
+      return [
+        { speakerId: 'sari', speakerName: 'Sari', speakerRole: 'Bendahara Koperasi', expression: 'annoyed', text: `Jangan panik dulu, kata Bu Rahma. Mulai dari yang bisa dipegang: uang di laci. Hitung lembar demi lembar, ya.` },
+      ];
+    case 'b4_survei':
+      return [
+        { speakerId: 'dimas', speakerName: 'Dimas', speakerRole: 'Ketua OSIS', expression: 'happy', text: `${p}! Angket kepuasan koperasi sudah terkumpul. Ada pujian, ada juga keluhan.` },
+        { speakerId: 'dimas', speakerName: 'Dimas', speakerRole: 'Ketua OSIS', expression: 'normal', text: `Bantu aku membacanya. Dari sini kelihatan kenapa penjualan ada yang naik dan ada yang turun.` },
+      ];
+    case 'b5_impas':
+      return [
+        { speakerId: 'dimas', speakerName: 'Dimas', speakerRole: 'Ketua OSIS', expression: 'normal', text: `Satu lagi yang membuatku susah tidur, ${p}. Sewa panggungnya mahal. Berapa tiket yang harus laku supaya OSIS tidak rugi?` },
+      ];
+    case 'b5_stan':
+      return [
+        { speakerId: 'pak_rt', speakerName: 'Pak RT', speakerRole: 'Ketua Rukun Tetangga', expression: 'happy', text: `Lapangan boleh dipakai untuk bazar, ${p}. Warga juga senang kalau sekolah ramai.` },
+        { speakerId: 'pak_rt', speakerName: 'Pak RT', speakerRole: 'Ketua Rukun Tetangga', expression: 'normal', text: `Tapi jalan darurat harus tetap kosong. Coba kamu hitung berapa stan yang muat.` },
+      ];
+    case 'b6_laba_rugi':
+      return [
+        { speakerId: 'sari', speakerName: 'Sari', speakerRole: 'Bendahara Koperasi', expression: 'happy', text: `Semua nota satu semester sudah kukumpulkan, ${p}! Tinggal menyusun laporannya. Dari situ kita tahu berapa SHU yang bisa dibagi.` },
+      ];
+    case 'b6_kuorum':
+      return [
+        { speakerId: 'bu_nila', speakerName: 'Bu Nila', speakerRole: 'Guru Bahasa Indonesia', expression: 'happy', text: `Undangan Rapat Anggota sudah jadi, ${p}. Sebelum disebar, pastikan kamu paham isinya, karena nanti kamu yang memimpin penghitungan suara.` },
       ];
     case 'b6_epilogue':
       return [

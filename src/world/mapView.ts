@@ -123,6 +123,19 @@ export function drawMap(g: CanvasRenderingContext2D, sim: WorldSim, w: number, h
     g.lineWidth = 1;
     g.strokeStyle = n.spawn.roams ? 'rgba(44,30,24,.6)' : '#FFFFFF';
     g.stroke();
+    if (n.spawn.interactId && sim.bridge.askers?.includes(n.spawn.interactId)) {
+      g.beginPath();
+      g.arc(x, y - r - 5, 6, 0, Math.PI * 2);
+      g.fillStyle = '#FBBF24';
+      g.fill();
+      g.strokeStyle = '#3E2723';
+      g.stroke();
+      g.fillStyle = '#3E2723';
+      g.font = '800 10px "Plus Jakarta Sans", sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('!', x, y - r - 4.5);
+    }
   }
 
   const goal = sim.questPoint();
