@@ -375,9 +375,9 @@ export function PauseMenuModal({
         {/* Controls Guide */}
         <div className="mt-4 p-3.5 rounded-xl bg-[#F5ECD8] border border-[#DFCDAE] text-xs text-[#5D473A] space-y-1">
           <p className="font-bold text-[#2C1E18]">Panduan Kontrol</p>
-          <p>HP & Tablet: Joystick virtual, tombol Aksi, atau ketuk langsung tujuan di peta.</p>
-          <p>Papan Interaktif Digital: Ketuk langsung karakter/meja di peta dan gunakan Papan Angka sentuh.</p>
-          <p>Laptop: Gerak dengan W A S D / Panah · Interaksi dengan E / Spasi.</p>
+          <p>HP & Tablet: Joystick untuk berjalan (dorong penuh untuk lari), geser layar untuk memutar kamera, cubit untuk memperbesar.</p>
+          <p>Papan Interaktif Digital: Ketuk orang atau meja, pemain akan berjalan ke sana. Gunakan Papan Angka sentuh.</p>
+          <p>Laptop: W A S D / Panah untuk berjalan, Shift lari, E / Spasi interaksi, geser mouse atau Q / R memutar kamera, V ganti sudut pandang.</p>
         </div>
 
         {/* Actions */}

@@ -4,7 +4,6 @@ import {
   AlertCircle,
   Calculator,
   CheckCircle2,
-  Delete,
   Keyboard,
   Lightbulb,
   X,
@@ -18,7 +17,9 @@ import {
 } from '../utils/hints';
 import { soundFX } from '../utils/sound';
 import { formatRupiah, parseNumericInput } from '../utils/storage';
+import { pointsFor } from '../utils/scoring';
 import { CharacterPortrait } from './CharacterPortrait';
+import { NumberPad } from './NumberPad';
 
 export interface ChallengeOutcomeMeta {
   category: NumeracyCategory;
@@ -35,7 +36,7 @@ interface ChallengePanelProps {
   onClose: () => void;
 }
 
-const HINT_TITLES = [
+export const HINT_TITLES = [
   '',
   'Petunjuk 1 · Konsep Dasar (-20 Poin)',
   'Petunjuk 2 · Langkah Pengerjaan (-20 Poin)',
@@ -93,14 +94,7 @@ export function ChallengePanel({
     setAnswerText('');
   };
 
-  const potentialPoints = challenge
-    ? Math.max(
-        20,
-        100 -
-          (hintLevel === 1 ? 20 : hintLevel === 2 ? 40 : hintLevel === 3 ? 70 : 0) -
-          wrongAttempts * 10
-      )
-    : 100;
+  const potentialPoints = pointsFor(hintLevel, wrongAttempts);
 
   const handleRequestHint = () => {
     if (hintLevel < MAX_HINT_LEVEL) {
@@ -597,108 +591,12 @@ export function ChallengePanel({
 
             {/* Digit-Only Touch Keypad for Smartboards, Tablets & Phones (No Math Operators) */}
             {showKeypad && !feedback?.ok && (
-              <div
-                className="mt-3 p-2.5 rounded-xl bg-[#F5ECD8] border border-[#DFCDAE]"
-                aria-label="Papan Angka Sentuh"
-              >
-                <div className="grid grid-cols-4 gap-2">
-                  {['1', '2', '3'].map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => handlePadAppend(d)}
-                      className={`${
-                        isIfp ? 'min-h-[54px] text-xl' : 'min-h-[46px] text-lg'
-                      } rounded-xl bg-white hover:bg-[#FEF3C7] active:scale-95 border border-[#CBB695] font-mono-num font-bold text-[#2C1E18] cursor-pointer transition-transform`}
-                    >
-                      {d}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={handlePadBackspace}
-                    className={`${
-                      isIfp ? 'min-h-[54px] text-sm' : 'min-h-[46px] text-xs'
-                    } rounded-xl bg-[#FFFBF2] hover:bg-[#FEE2E2] active:scale-95 border border-[#CBB695] font-bold text-[#991B1B] inline-flex items-center justify-center gap-1 cursor-pointer transition-transform`}
-                    aria-label="Hapus Satu Angka"
-                  >
-                    <Delete className="w-4 h-4" />
-                    <span>Hapus</span>
-                  </button>
-
-                  {['4', '5', '6'].map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => handlePadAppend(d)}
-                      className={`${
-                        isIfp ? 'min-h-[54px] text-xl' : 'min-h-[46px] text-lg'
-                      } rounded-xl bg-white hover:bg-[#FEF3C7] active:scale-95 border border-[#CBB695] font-mono-num font-bold text-[#2C1E18] cursor-pointer transition-transform`}
-                    >
-                      {d}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={handlePadClear}
-                    className={`${
-                      isIfp ? 'min-h-[54px] text-sm' : 'min-h-[46px] text-xs'
-                    } rounded-xl bg-[#FFFBF2] hover:bg-[#F5ECD8] active:scale-95 border border-[#CBB695] font-bold text-[#5D473A] cursor-pointer transition-transform`}
-                  >
-                    Bersih
-                  </button>
-
-                  {['7', '8', '9'].map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => handlePadAppend(d)}
-                      className={`${
-                        isIfp ? 'min-h-[54px] text-xl' : 'min-h-[46px] text-lg'
-                      } rounded-xl bg-white hover:bg-[#FEF3C7] active:scale-95 border border-[#CBB695] font-mono-num font-bold text-[#2C1E18] cursor-pointer transition-transform`}
-                    >
-                      {d}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => handlePadAppend('000')}
-                    className={`${
-                      isIfp ? 'min-h-[54px] text-lg' : 'min-h-[46px] text-sm'
-                    } rounded-xl bg-white hover:bg-[#FEF3C7] active:scale-95 border border-[#CBB695] font-mono-num font-bold text-[#0F766E] cursor-pointer transition-transform`}
-                  >
-                    000
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handlePadAppend('.')}
-                    className={`${
-                      isIfp ? 'min-h-[54px] text-xl' : 'min-h-[46px] text-lg'
-                    } rounded-xl bg-white hover:bg-[#FEF3C7] active:scale-95 border border-[#CBB695] font-mono-num font-bold text-[#2C1E18] cursor-pointer transition-transform`}
-                  >
-                    .
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handlePadAppend('0')}
-                    className={`col-span-2 ${
-                      isIfp ? 'min-h-[54px] text-xl' : 'min-h-[46px] text-lg'
-                    } rounded-xl bg-white hover:bg-[#FEF3C7] active:scale-95 border border-[#CBB695] font-mono-num font-bold text-[#2C1E18] cursor-pointer transition-transform`}
-                  >
-                    0
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handlePadAppend(',')}
-                    className={`${
-                      isIfp ? 'min-h-[54px] text-xl' : 'min-h-[46px] text-lg'
-                    } rounded-xl bg-white hover:bg-[#FEF3C7] active:scale-95 border border-[#CBB695] font-mono-num font-bold text-[#2C1E18] cursor-pointer transition-transform`}
-                  >
-                    ,
-                  </button>
-                </div>
-              </div>
+              <NumberPad
+                large={isIfp}
+                onAppend={handlePadAppend}
+                onBackspace={handlePadBackspace}
+                onClear={handlePadClear}
+              />
             )}
 
             {challenge.inputType === 'currency' && (
