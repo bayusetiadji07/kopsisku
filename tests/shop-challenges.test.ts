@@ -17,6 +17,17 @@ import {
   generateResepKantin,
   generateStrategiHarga,
 } from '../src/utils/shopChallenges';
+import {
+  generateAmanah,
+  generateBankSampah,
+  generateBukuHarian,
+  generateJadwalPagi,
+  generateKelasBuNila,
+  generateKerjaBakti,
+  generateLabelGizi,
+  generateLombaLari,
+  generatePojokBaca,
+} from '../src/utils/habitChallenges';
 import { formatRibuan, formatRupiah, parseNumericInput } from '../src/utils/storage';
 
 const GRADES: GradeLevel[] = [7, 8, 9];
@@ -30,6 +41,15 @@ const ALL: Record<string, (g: GradeLevel) => ChallengeData> = {
   harga: generateStrategiHarga,
   diskon: generateDiskonBertingkat,
   timbangan: generateKemasUlang,
+  jadwalPagi: generateJadwalPagi,
+  amanah: generateAmanah,
+  lombaLari: generateLombaLari,
+  labelGizi: generateLabelGizi,
+  kelasBuNila: generateKelasBuNila,
+  pojokBaca: generatePojokBaca,
+  bukuHarian: generateBukuHarian,
+  kerjaBakti: generateKerjaBakti,
+  bankSampah: generateBankSampah,
 };
 
 describe.each(Object.entries(ALL))('%s', (_name, make) => {

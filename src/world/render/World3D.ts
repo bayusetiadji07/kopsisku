@@ -25,8 +25,12 @@ const LIGHT: Record<TimePhase, Mood> = {
   PAGI: { sky: 0x8ecdf0, horizon: 0xfdebcf, sun: 0xffe2b0, sunPower: 2.5, ambient: 0xdcefff, ground: 0xb9a878, ambientPower: 1.7, from: [16, 15, 9] },
   ISTIRAHAT: { sky: 0x62b8ee, horizon: 0xdff3fb, sun: 0xfff6e0, sunPower: 2.05, ambient: 0xe6f4ff, ground: 0xb8b488, ambientPower: 1.55, from: [7, 21, 9] },
   SIANG: { sky: 0x58aee8, horizon: 0xe6f1ee, sun: 0xfff2d2, sunPower: 2.15, ambient: 0xe6f1fb, ground: 0xbcae80, ambientPower: 1.5, from: [-8, 20, 9] },
+  SUBUH: { sky: 0x4a5f9c, horizon: 0xf2b8a0, sun: 0xffc9a3, sunPower: 0.9, ambient: 0xb9c6ee, ground: 0x7d7a86, ambientPower: 1.5, from: [18, 9, 8] },
+  MALAM: { sky: 0x0e1738, horizon: 0x2c3a6b, sun: 0xaabfff, sunPower: 0.75, ambient: 0x8ea4e0, ground: 0x4a4f6e, ambientPower: 1.35, from: [-9, 18, 10] },
   PULANG: { sky: 0xf0a468, horizon: 0xffdca8, sun: 0xffb066, sunPower: 2.5, ambient: 0xffe9d8, ground: 0xc0a080, ambientPower: 1.8, from: [-17, 11, 8] },
 };
+
+const NIGHT: Partial<Record<TimePhase, number>> = { SUBUH: 0.55, MALAM: 1 };
 
 const MOOD_TEXT: Record<QueueMood, string> = { happy: '😊', waiting: '⏳', impatient: '😠' };
 
@@ -71,6 +75,10 @@ export class World3D {
   private readonly hemi = new THREE.HemisphereLight(0xffffff, 0xb0a070, 1.6);
   private readonly dome: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   private readonly clouds = new THREE.Group();
+  private readonly stars: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
+  /** Keeps the player readable after dark, like a room light or a torch. */
+  private readonly nearLight = new THREE.PointLight(0xffd9a0, 0, 11, 1.4);
+  private night = 0;
   private readonly player: Figure;
   private readonly marker = new THREE.Group();
   /** Chevrons on the ground, running along the way to the quest. */
@@ -135,6 +143,19 @@ export class World3D {
       c.rotation.y = -a + Math.PI / 2;
       this.clouds.add(c);
     }
+
+    const starAt: number[] = [];
+    for (let i = 0; i < 260; i++) {
+      const a = i * 2.39996;
+      const h = 0.12 + ((i * 37) % 100) / 115;
+      const r = Math.sqrt(1 - h * h) * 130;
+      starAt.push(Math.cos(a) * r, h * 130, Math.sin(a) * r);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starAt, 3));
+    this.stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false }));
+    this.stars.visible = false;
+    this.scene.add(this.stars, this.nearLight);
 
     this.player = makePlayer(bridge.uniform, bridge.gender);
     this.scene.add(this.player.group);
@@ -359,6 +380,12 @@ export class World3D {
       return { id: n.spawn.id, figure, label, moods };
     });
     // Face into the map from whichever way the player came in
+    this.world.setNight(this.night);
+    this.faceIn();
+  }
+
+  private faceIn() {
+    const { sim } = this;
     const p = sim.player;
     p.heading = sim.map.id === 'wholesale' ? Math.PI / 2 : p.x > 56 * TILE_SIZE ? -Math.PI / 2 : Math.PI;
     this.yaw = p.heading + Math.PI;
@@ -379,6 +406,7 @@ export class World3D {
     const { sim } = this;
     for (const e of sim.events.splice(0)) {
       if (e.type === 'map') this.enterMap();
+      else if (e.type === 'warp') this.faceIn();
       else if (e.type === 'step') soundFX.playFootstep();
       else if (e.type === 'coins') {
         soundFX.playCoin();
@@ -483,8 +511,8 @@ export class World3D {
       const z = n.y / TILE_SIZE;
       const far = Math.hypot(x - px, z - pz);
       const g = a.figure.group;
-      g.visible = far < 34;
-      a.label.visible = far < 8.5;
+      g.visible = far < 34 && !n.absent;
+      a.label.visible = far < 8.5 && !n.absent;
       if (g.visible) {
         g.position.set(x, 0, z);
         g.rotation.y = n.heading;
@@ -646,6 +674,16 @@ export class World3D {
       }
       color.needsUpdate = true;
     }
+    const night = NIGHT[this.sim.bridge.timePhase] ?? 0;
+    this.night += (night - this.night) * t;
+    this.world?.setNight(this.night);
+    this.stars.visible = this.night > 0.05;
+    this.stars.material.opacity = this.night * 0.9;
+    this.stars.position.copy(this.camera.position);
+    (this.clouds.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = 0.85 - this.night * 0.7;
+    const inside = this.roomAt(this.look.x, this.look.z);
+    this.nearLight.intensity = this.night * (inside ? 26 : 9);
+    this.nearLight.position.set(this.look.x, 2.7, this.look.z);
     this.dome.position.copy(this.camera.position);
     this.clouds.position.set(this.camera.position.x, 0, this.camera.position.z);
     this.clouds.rotation.y = this.time * 0.004;

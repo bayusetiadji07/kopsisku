@@ -21,6 +21,8 @@ export type GroundKind =
   | 'wood'
   | 'tile'
   | 'terrazzo'
+  | 'grass'
+  | 'track'
   | 'concrete';
 
 export interface Ground {
@@ -45,6 +47,9 @@ export interface Building {
   doors: { side: Side; from: number; to: number }[];
   /** Inner walls as straight segments. */
   partitions?: { x1: number; y1: number; x2: number; y2: number }[];
+  /** Kept low where a full wall would hide the player from the camera. */
+  partitionHeight?: number;
+  dome?: boolean;
   sign: { text: string; bg: string; side: Side };
   /** Scenery houses: solid all the way through, nothing inside. */
   closed?: boolean;
@@ -76,6 +81,14 @@ export type PropKind =
   | 'lamp'
   | 'cart'
   | 'bins'
+  | 'bed'
+  | 'nightstand'
+  | 'dining_table'
+  | 'stove'
+  | 'sofa'
+  | 'rug'
+  | 'goal'
+  | 'whiteboard'
   | 'portal';
 
 export interface Prop {
@@ -118,6 +131,13 @@ export const PROP_SIZE: Partial<
   lamp: { w: 0.3, d: 0.3, h: 3 },
   cart: { w: 1.7, d: 0.9, h: 1.6 },
   bins: { w: 1.3, d: 0.5, h: 0.8 },
+  bed: { w: 1.4, d: 2.2, h: 0.7 },
+  nightstand: { w: 0.6, d: 0.5, h: 0.7 },
+  dining_table: { w: 1.7, d: 1, h: 0.8 },
+  stove: { w: 2.8, d: 0.7, h: 1 },
+  sofa: { w: 2.2, d: 0.8, h: 0.9 },
+  goal: { w: 0.7, d: 2.6, h: 1.6 },
+  whiteboard: { w: 2.6, d: 0.15, h: 2 },
 };
 
 export interface NpcSpawn {
@@ -129,6 +149,8 @@ export interface NpcSpawn {
   interactId?: InteractableType;
   patrol?: { x: number; y: number }[];
   joinsBreakQueue?: boolean;
+  /** Home before dark: not out at dawn or at night. */
+  daytimeOnly?: boolean;
 }
 
 export interface Fence {
@@ -165,7 +187,7 @@ export const SCHOOL_MAP: WorldMap = {
   id: 'school',
   title: 'SMP Harapan Nusantara',
   cols: 62,
-  rows: 46,
+  rows: 62,
   spawn: { x: 17.5, y: 21 },
   grounds: [
     // Halaman utama
@@ -184,9 +206,21 @@ export const SCHOOL_MAP: WorldMap = {
     { kind: 'paving', x: 8, y: 28.4, w: 3, h: 1.8 },
     { kind: 'sand', x: 41, y: 29.4, w: 20, h: 13 },
     // Sawah di ujung selatan
-    { kind: 'water', x: 1, y: 40, w: 12, h: 5 },
-    { kind: 'water', x: 14, y: 40, w: 12, h: 5 },
-    { kind: 'water', x: 27, y: 40, w: 12, h: 5 },
+    { kind: 'water', x: 1, y: 40, w: 11.4, h: 5 },
+    { kind: 'water', x: 14.6, y: 40, w: 11.2, h: 5 },
+    { kind: 'water', x: 27, y: 40, w: 9.4, h: 5 },
+    // Jalan setapak lewat pematang: jalan pintas dari rumah ke sekolah
+    { kind: 'soil', x: 14.4, y: 28.4, w: 1.6, h: 9.6 },
+    { kind: 'soil', x: 12.6, y: 37, w: 3.4, h: 1.6 },
+    { kind: 'soil', x: 12.6, y: 38.6, w: 1.6, h: 7.6 },
+    // Kampung selatan
+    { kind: 'road', x: 37.2, y: 28.4, w: 3.2, h: 17.8 },
+    { kind: 'road', x: 0, y: 46.2, w: 62, h: 3.2 },
+    { kind: 'paving', x: 8, y: 49.4, w: 2, h: 1.6 },
+    { kind: 'paving', x: 22, y: 49.4, w: 2, h: 1.6 },
+    { kind: 'paving', x: 52, y: 49.4, w: 3, h: 1.6 },
+    { kind: 'track', x: 30, y: 50.6, w: 14, h: 10.4 },
+    { kind: 'grass', x: 31.6, y: 52.4, w: 10.8, h: 6.8 },
   ],
   buildings: [
     {
@@ -202,7 +236,7 @@ export const SCHOOL_MAP: WorldMap = {
         { side: 'e', from: 11, to: 13 },
         { side: 'e', from: 16, to: 18 },
       ],
-      partitions: [{ x1: 2, y1: 14.5, x2: 10, y2: 14.5 }],
+      partitions: [{ x1: 2, y1: 14.5, x2: 10, y2: 14.5 }], partitionHeight: 1.2,
       sign: { text: 'KELAS 7A · 7B', bg: '#78350F', side: 'e' },
     },
     {
@@ -246,6 +280,37 @@ export const SCHOOL_MAP: WorldMap = {
       wall: 0xd8e4f5, trim: 0x1e3a8a, roof: 0x8a3f27, floor: 'concrete',
       doors: [], closed: true,
       sign: { text: 'KOS PUTRA', bg: '#1E3A8A', side: 'n' },
+    },
+    {
+      id: 'rumahku', x: 3, y: 51, w: 12, h: 9, wallHeight: 2.8,
+      wall: 0xfdeccb, trim: 0x0f766e, roof: 0xb9502f, floor: 'terrazzo',
+      doors: [{ side: 'n', from: 8, to: 10 }],
+      partitions: [
+        { x1: 3, y1: 55.6, x2: 6.4, y2: 55.6 },
+        { x1: 8, y1: 55.6, x2: 10.2, y2: 55.6 },
+        { x1: 12, y1: 55.6, x2: 15, y2: 55.6 },
+        { x1: 9.2, y1: 55.6, x2: 9.2, y2: 60 },
+      ],
+      partitionHeight: 1.2,
+      sign: { text: 'RUMAHKU', bg: '#0F766E', side: 'n' },
+    },
+    {
+      id: 'musala', x: 19, y: 51, w: 8, h: 7, wallHeight: 3,
+      wall: 0xf4f7ee, trim: 0x15803d, roof: 0x2f7d5b, floor: 'tile', dome: true,
+      doors: [{ side: 'n', from: 22, to: 24 }],
+      sign: { text: 'MUSALA AL-IKHLAS', bg: '#166534', side: 'n' },
+    },
+    {
+      id: 'balai_warga', x: 47, y: 51, w: 12, h: 8, wallHeight: 3.2,
+      wall: 0xfbe9d0, trim: 0xb91c1c, roof: 0x9c4a2a, floor: 'tile',
+      doors: [{ side: 'n', from: 52, to: 55 }],
+      sign: { text: 'BALAI WARGA & BANK SAMPAH', bg: '#B91C1C', side: 'n' },
+    },
+    {
+      id: 'pos_ronda', x: 43, y: 43, w: 3.4, h: 2.6, wallHeight: 2.3,
+      wall: 0xe8d3a8, trim: 0x7a4a26, roof: 0x8a5530, floor: 'wood',
+      doors: [], closed: true,
+      sign: { text: 'POS RONDA', bg: '#7A4A26', side: 's' },
     },
   ],
   fences: [
@@ -316,15 +381,41 @@ export const SCHOOL_MAP: WorldMap = {
     { kind: 'shelf', x: 7.6, y: 35.25, turn: 2, stockKey: 'snack' },
     { kind: 'shelf', x: 11.6, y: 35.25, turn: 2, stockKey: 'snack' },
     { kind: 'cart', x: 17, y: 30.4 }, { kind: 'bench', x: 4.6, y: 30.4, turn: 2 },
-    { kind: 'palm', x: 2.5, y: 32 }, { kind: 'palm', x: 16.5, y: 36 }, { kind: 'palm', x: 28.5, y: 38 },
-    { kind: 'palm', x: 39, y: 33 }, { kind: 'palm', x: 40, y: 44 }, { kind: 'palm', x: 60.8, y: 43.6 },
-    { kind: 'tree', x: 3, y: 37.5 }, { kind: 'tree', x: 18.5, y: 38.4 }, { kind: 'tree', x: 38.6, y: 38 },
-    { kind: 'lamp', x: 14.6, y: 29 }, { kind: 'lamp', x: 28.5, y: 29 }, { kind: 'lamp', x: 40, y: 29 },
+    { kind: 'palm', x: 2.5, y: 32 }, { kind: 'palm', x: 18.4, y: 35 }, { kind: 'palm', x: 28.5, y: 38 },
+    { kind: 'palm', x: 41.6, y: 44.6 }, { kind: 'palm', x: 60.8, y: 43.6 },
+    { kind: 'tree', x: 3, y: 37.5 }, { kind: 'tree', x: 18.5, y: 38.4 },
+    { kind: 'lamp', x: 14.6, y: 29 }, { kind: 'lamp', x: 28.5, y: 29 }, { kind: 'lamp', x: 40.9, y: 29 },
     // Pasar pagi
     { kind: 'market_stall', x: 44.5, y: 32.5, tint: 0xdc2626 }, { kind: 'market_stall', x: 50, y: 32.5, tint: 0x16a34a },
     { kind: 'market_stall', x: 55.5, y: 32.5, tint: 0xf59e0b }, { kind: 'market_stall', x: 44.5, y: 38.5, tint: 0x2563eb, turn: 2 },
     { kind: 'market_stall', x: 50, y: 38.5, tint: 0x7c3aed, turn: 2 }, { kind: 'market_stall', x: 55.5, y: 38.5, tint: 0xdb2777, turn: 2 },
     { kind: 'sacks', x: 59, y: 35 }, { kind: 'boxes', x: 42, y: 35.5 },
+    // Kelas 7A: papan tulis di depan
+    { kind: 'whiteboard', x: 6, y: 9.4 },
+    // Rumah: ruang depan, kamar, dapur
+    { kind: 'sofa', x: 5.2, y: 51.85 }, { kind: 'bookshelf', x: 3.6, y: 53.9, turn: 3 },
+    { kind: 'rug', x: 13.2, y: 53.2, tint: 0x0f766e },
+    { kind: 'bed', x: 4.1, y: 58.55 }, { kind: 'nightstand', x: 5.3, y: 59.5 },
+    { kind: 'desk', x: 7.8, y: 59.3, turn: 2 },
+    { kind: 'dining_table', x: 11.4, y: 57.7 }, { kind: 'stove', x: 13, y: 59.45, turn: 2 },
+    { kind: 'bush', x: 6.6, y: 50.4 }, { kind: 'bush', x: 11.4, y: 50.4 }, { kind: 'cart', x: 16.7, y: 53 },
+    // Musala
+    { kind: 'rug', x: 21, y: 55.6, tint: 0x166534 }, { kind: 'rug', x: 23, y: 55.6, tint: 0x166534 },
+    { kind: 'rug', x: 25, y: 55.6, tint: 0x166534 }, { kind: 'bookshelf', x: 20.5, y: 57.4, turn: 2 },
+    // Lapangan
+    { kind: 'goal', x: 32, y: 55.8 }, { kind: 'goal', x: 42, y: 55.8, turn: 2 },
+    { kind: 'bench', x: 45.4, y: 53.4, turn: 1 }, { kind: 'bench', x: 45.4, y: 57, turn: 1 },
+    { kind: 'bins', x: 28.9, y: 52 },
+    // Balai warga
+    { kind: 'reading_table', x: 50, y: 55 }, { kind: 'reading_table', x: 50, y: 57.4 },
+    { kind: 'scale', x: 57, y: 54 }, { kind: 'bins', x: 57, y: 52 }, { kind: 'boxes', x: 58, y: 57.6 }, { kind: 'sacks', x: 56, y: 58 },
+    // Tepi jalan kampung selatan
+    { kind: 'lamp', x: 6, y: 45.7 }, { kind: 'lamp', x: 20, y: 45.7 }, { kind: 'lamp', x: 34, y: 45.7 },
+    { kind: 'lamp', x: 48, y: 45.7 }, { kind: 'lamp', x: 60, y: 45.7 }, { kind: 'lamp', x: 16.6, y: 37.6 },
+    { kind: 'bench', x: 50, y: 44.4 }, { kind: 'bench', x: 54, y: 44.4 },
+    { kind: 'tree', x: 52, y: 44 }, { kind: 'tree', x: 57.4, y: 44.2 }, { kind: 'tree', x: 17, y: 56.6 },
+    { kind: 'tree', x: 28.6, y: 57 }, { kind: 'tree', x: 45.6, y: 60.6 }, { kind: 'tree', x: 60.6, y: 52 },
+    { kind: 'palm', x: 1.4, y: 53 }, { kind: 'palm', x: 1.6, y: 59 }, { kind: 'palm', x: 60.8, y: 59.4 }, { kind: 'palm', x: 22, y: 60.4 },
     { kind: 'portal', x: 60.4, y: 15.5 },
   ],
   signs: [
@@ -333,6 +424,8 @@ export const SCHOOL_MAP: WorldMap = {
     { text: 'KEBUN SEKOLAH', x: 43, y: 18.5, bg: '#3F6212' },
     { text: 'PARKIR SEPEDA', x: 54, y: 17.7, bg: '#475569' },
     { text: 'PASAR PAGI', x: 50, y: 29.6, bg: '#B91C1C' },
+    { text: 'LAPANGAN WARGA', x: 37, y: 50.4, bg: '#3F6212' },
+    { text: '← SEKOLAH', x: 13.4, y: 45.9, bg: '#1E3A8A' },
   ],
   npcs: [
     { id: 'bu_rahma', name: 'Bu Rahma', x: 15.4, y: 11, facing: 's', interactId: 'npc_bu_rahma' },
@@ -349,36 +442,52 @@ export const SCHOOL_MAP: WorldMap = {
     { id: 'bu_ijah', name: 'Bu Ijah', x: 9.6, y: 34.3, facing: 'n', interactId: 'npc_bu_ijah' },
     { id: 'bang_jali', name: 'Bang Jali', x: 50, y: 31.3, facing: 's', interactId: 'npc_bang_jali' },
     {
-      id: 'siswa_1', name: 'Riko', x: 16, y: 14, joinsBreakQueue: true,
+      id: 'siswa_1', name: 'Riko', x: 16, y: 14, daytimeOnly: true, joinsBreakQueue: true,
       patrol: [{ x: 16, y: 14 }, { x: 21, y: 14 }, { x: 21, y: 18 }, { x: 16, y: 18 }],
     },
     {
-      id: 'siswa_2', name: 'Nabila', x: 10.7, y: 12, joinsBreakQueue: true,
+      id: 'siswa_2', name: 'Nabila', x: 10.7, y: 12, daytimeOnly: true, joinsBreakQueue: true,
       patrol: [{ x: 10.7, y: 12 }, { x: 12.4, y: 20.8 }, { x: 19, y: 20.8 }],
     },
     {
-      id: 'siswa_3', name: 'Bagus', x: 28, y: 10.6, joinsBreakQueue: true,
+      id: 'siswa_3', name: 'Bagus', x: 28, y: 10.6, daytimeOnly: true, joinsBreakQueue: true,
       patrol: [{ x: 28, y: 10.6 }, { x: 34, y: 10.6 }, { x: 25, y: 11 }],
     },
     {
-      id: 'siswa_4', name: 'Maya', x: 20, y: 16, joinsBreakQueue: true,
+      id: 'siswa_4', name: 'Maya', x: 20, y: 16, daytimeOnly: true, joinsBreakQueue: true,
       patrol: [{ x: 20, y: 16 }, { x: 15, y: 16 }, { x: 15, y: 12.6 }],
     },
     {
-      id: 'siswa_5', name: 'Tono', x: 32, y: 15.5,
+      id: 'siswa_5', name: 'Tono', x: 32, y: 15.5, daytimeOnly: true,
       patrol: [{ x: 29, y: 15.6 }, { x: 45, y: 15.6 }, { x: 43, y: 21 }],
     },
     {
-      id: 'siswa_6', name: 'Ayu', x: 54, y: 9.6,
+      id: 'siswa_6', name: 'Ayu', x: 54, y: 9.6, daytimeOnly: true,
       patrol: [{ x: 54, y: 9.6 }, { x: 54, y: 5 }, { x: 50.4, y: 5 }],
     },
     {
-      id: 'warga_1', name: 'Pak RT', x: 22, y: 26.6,
+      id: 'warga_1', name: 'Pak Slamet', x: 22, y: 26.6,
       patrol: [{ x: 5, y: 26.6 }, { x: 38, y: 26.6 }],
     },
     {
       id: 'warga_2', name: 'Bu Wati', x: 47, y: 35.5,
       patrol: [{ x: 44.5, y: 35.4 }, { x: 55.5, y: 35.4 }, { x: 50, y: 30.4 }],
+    },
+    { id: 'bu_nila', name: 'Bu Nila', x: 8.4, y: 10.4, facing: 's', interactId: 'npc_bu_nila' },
+    { id: 'ibu', name: 'Ibu', x: 13.6, y: 57.4, facing: 'w', interactId: 'npc_ibu' },
+    { id: 'pak_joko', name: 'Pak Joko (PJOK)', x: 36, y: 51.5, facing: 's', interactId: 'npc_pak_joko' },
+    { id: 'pak_rt', name: 'Pak RT', x: 53.5, y: 55, facing: 'n', interactId: 'npc_pak_rt' },
+    {
+      id: 'siswa_7', name: 'Rafi', x: 31, y: 51.6, daytimeOnly: true,
+      patrol: [{ x: 30.8, y: 51.5 }, { x: 43.2, y: 51.5 }, { x: 43.2, y: 60.2 }, { x: 30.8, y: 60.2 }],
+    },
+    {
+      id: 'siswa_8', name: 'Intan', x: 43, y: 60, daytimeOnly: true,
+      patrol: [{ x: 43.2, y: 60.2 }, { x: 30.8, y: 60.2 }, { x: 30.8, y: 51.5 }, { x: 43.2, y: 51.5 }],
+    },
+    {
+      id: 'warga_4', name: 'Mbak Lastri', x: 30, y: 47.8,
+      patrol: [{ x: 18, y: 47.8 }, { x: 46, y: 47.8 }, { x: 38.8, y: 40 }],
     },
   ],
   stations: [
@@ -397,6 +506,18 @@ export const SCHOOL_MAP: WorldMap = {
     { id: 'obj_buku_utang', label: 'Buku Utang', action: 'Buka Buku Utang', x: 14.5, y: 8.2 },
     { id: 'obj_gudang', label: 'HP Pesanan Stok', action: 'Pesan Stok lewat HP', x: 43.6, y: 5.4 },
     { id: 'obj_kebun', label: 'Kebun Sekolah', action: 'Hitung Panen Kebun', x: 43, y: 20.4 },
+    { id: 'npc_bu_nila', label: 'Bu Nila (Bahasa Indonesia)', action: 'Ikut Kelas Bu Nila', x: 8.4, y: 11.2 },
+    { id: 'obj_pojok_baca', label: 'Pojok Baca', action: 'Baca di Pojok Baca', x: 51.5, y: 7 },
+    { id: 'obj_alarm', label: 'Jam Weker', action: 'Susun Jadwal Pagi', x: 5.5, y: 58.9 },
+    { id: 'obj_kasur', label: 'Tempat Tidur', action: 'Tidur', x: 5.1, y: 57.4 },
+    { id: 'obj_meja_belajar', label: 'Meja Belajar', action: 'Tutup Buku Kas Harian', x: 7.8, y: 58.4 },
+    { id: 'obj_meja_makan', label: 'Meja Makan', action: 'Sarapan dan Baca Label Gizi', x: 11.4, y: 56.8 },
+    { id: 'npc_ibu', label: 'Ibu', action: 'Bicara dengan Ibu', x: 13.6, y: 57.4 },
+    { id: 'obj_ibadah', label: 'Sudut Doa', action: 'Beribadah', x: 13.2, y: 53.2 },
+    { id: 'obj_musala', label: 'Musala', action: 'Beribadah', x: 23, y: 54.6 },
+    { id: 'npc_pak_joko', label: 'Pak Joko (PJOK)', action: 'Olahraga Bersama Pak Joko', x: 36, y: 52.2 },
+    { id: 'npc_pak_rt', label: 'Pak RT', action: 'Ikut Kegiatan Warga', x: 53.5, y: 54.2 },
+    { id: 'obj_bank_sampah', label: 'Bank Sampah', action: 'Timbang di Bank Sampah', x: 57, y: 55 },
     { id: 'portal_to_wholesale', label: 'Jalan ke Toko Grosir Pak Darto', action: 'Ke Toko Pak Darto', x: 60.4, y: 15.5 },
   ],
   queueSlots: [
@@ -458,6 +579,21 @@ export const WHOLESALE_MAP: WorldMap = {
 
 /** Where the player steps back onto the school road, clear of the portal. */
 export const SCHOOL_RETURN = { x: 57.6, y: 15.5 };
+
+/** Beside the bed, where every day begins. */
+export const HOME_WAKE = { x: 5.9, y: 58.5 };
+
+/** What a player would call the place they are standing in. */
+export function placeName(map: MapId, px: number, py: number): string {
+  if (map === 'wholesale') return 'Toko Pak Darto';
+  const x = px / TILE_SIZE;
+  const y = py / TILE_SIZE;
+  const inside = SCHOOL_MAP.buildings.find(
+    (b) => b.id === 'rumahku' && x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h
+  );
+  if (inside) return 'Rumah';
+  return y > 23.3 ? 'Kampung' : 'Sekolah';
+}
 
 export function getWorldMap(id: MapId): WorldMap {
   return id === 'school' ? SCHOOL_MAP : WHOLESALE_MAP;

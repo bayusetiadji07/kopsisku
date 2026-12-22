@@ -11,6 +11,7 @@ import {
   LOWSPHERE,
   SPHERE,
   colorMat,
+  glowTexture,
   groundMaterial,
   rounded,
   signTexture,
@@ -36,6 +37,8 @@ export interface BuiltWorld {
   }[];
   flag: THREE.Mesh | null;
   setStock: (stock: ShelfStock, capacity: number) => void;
+  /** 0 by day, 1 at night: street lamps and their pools of light. */
+  setNight: (amount: number) => void;
 }
 
 function sign(text: string, bg: string, height: number): THREE.Mesh {
@@ -224,6 +227,49 @@ function propModel(p: Prop): Batch {
     case 'bins':
       [0x16a34a, 0xeab308, 0x2563eb].forEach((c, i) => b.add(rounded(0.36, 0.66, 0.4, 0.04), c, -0.42 + i * 0.42, 0.35, 0).add(rounded(0.4, 0.09, 0.44, 0.03), 0x1f2937, -0.42 + i * 0.42, 0.72, 0));
       break;
+    case 'bed':
+      b.box(WOOD_DARK, w, 0.32, d, 0, 0.18, 0).box(WOOD_DARK, w, 0.95, 0.09, 0, 0.5, d / 2 - 0.04)
+        .add(rounded(w - 0.08, 0.22, d - 0.14, 0.08), 0xfffbeb, 0, 0.42, -0.02)
+        .add(rounded(w - 0.02, 0.2, d * 0.62, 0.08), 0x0f766e, 0, 0.48, -0.36)
+        .box(0xfcd34d, w, 0.03, 0.16, 0, 0.59, 0.24)
+        .add(rounded(0.78, 0.17, 0.42, 0.08), 0xffffff, 0, 0.6, 0.74);
+      break;
+    case 'nightstand':
+      b.add(rounded(w, 0.6, d, 0.03), WOOD, 0, 0.3, 0).box(WOOD_DARK, w * 0.8, 0.03, 0.02, 0, 0.36, d / 2)
+        .add(CYL, 0xdc2626, 0, 0.74, 0, 0, [0.13, 0.09, 0.13], Math.PI / 2).add(CYL, 0xfffbeb, 0, 0.74, 0.02, 0, [0.1, 0.09, 0.1], Math.PI / 2)
+        .add(SPHERE, 0xfbbf24, -0.09, 0.87, 0, 0, 0.045).add(SPHERE, 0xfbbf24, 0.09, 0.87, 0, 0, 0.045);
+      break;
+    case 'dining_table':
+      b.add(rounded(w, 0.08, d, 0.03), 0xd9a466, 0, 0.74, 0);
+      for (const x of [-0.7, 0.7]) for (const z of [-0.36, 0.36]) b.box(WOOD_DARK, 0.07, 0.7, 0.07, x, 0.36, z);
+      // sepiring gizi seimbang: nasi, sayur, telur, pisang
+      b.add(CYL, 0xffffff, -0.35, 0.8, 0, 0, [0.24, 0.03, 0.24]).add(SPHERE, 0xfefce8, -0.43, 0.83, -0.06, 0, [0.11, 0.07, 0.1])
+        .add(SPHERE, 0x3f9142, -0.27, 0.83, -0.06, 0, [0.1, 0.05, 0.1]).add(SPHERE, 0xfbbf24, -0.42, 0.83, 0.1, 0, [0.07, 0.04, 0.07]).add(SPHERE, 0xf97316, -0.27, 0.83, 0.1, 0, [0.08, 0.04, 0.06])
+        .add(CYL, 0xbae6fd, 0.15, 0.88, 0.1, 0, [0.07, 0.2, 0.07]).add(rounded(0.16, 0.34, 0.12, 0.03), 0x65a30d, 0.5, 0.95, 0).box(0xffffff, 0.13, 0.15, 0.01, 0.5, 0.95, 0.065);
+      break;
+    case 'stove':
+      b.add(rounded(w, 0.86, d, 0.03), 0xf3ead9, 0, 0.43, 0).box(0x64748b, w + 0.06, 0.07, d + 0.06, 0, 0.9, 0)
+        .box(0x1f2937, 0.9, 0.05, 0.5, -0.7, 0.95, 0).add(CYL, 0x94a3b8, -0.9, 1.06, 0, 0, [0.19, 0.18, 0.19]).add(CYL, 0x334155, -0.48, 1.01, 0, 0, [0.17, 0.08, 0.17])
+        .add(CYL, 0x38bdf8, 0.95, 1.2, 0, 0, [0.17, 0.5, 0.17]).box(0xcbd5e1, 0.6, 0.02, 0.4, 0.25, 0.945, 0);
+      break;
+    case 'sofa':
+      b.add(rounded(w, 0.36, d, 0.08), 0x3b6ea5, 0, 0.28, 0).add(rounded(w, 0.6, 0.24, 0.08), 0x335f8f, 0, 0.62, -d / 2 + 0.12);
+      for (const x of [-w / 2 + 0.11, w / 2 - 0.11]) b.add(rounded(0.22, 0.52, d, 0.07), 0x335f8f, x, 0.36, 0);
+      b.add(rounded(0.36, 0.34, 0.12, 0.05), 0xfcd34d, -0.6, 0.62, -0.08, 0.2, 1, -0.3).add(rounded(0.36, 0.34, 0.12, 0.05), 0xf87171, 0.6, 0.62, -0.08, -0.2, 1, -0.3);
+      break;
+    case 'rug':
+      b.box(tint, 0.95, 0.02, 1.7, 0, 0.05, 0).box(0xfde68a, 0.8, 0.022, 1.54, 0, 0.052, 0).box(tint, 0.72, 0.024, 1.46, 0, 0.054, 0);
+      break;
+    case 'goal':
+      for (const z of [-1.25, 1.25]) b.box(0xffffff, 0.09, 1.6, 0.09, 0.28, 0.8, z).box(0xe5e7eb, 0.05, 1.7, 0.05, -0.02, 0.8, z);
+      b.box(0xffffff, 0.09, 0.09, 2.6, 0.28, 1.6, 0);
+      for (let i = 0; i < 9; i++) b.box(0xe2e8f0, 0.02, 1.55, 0.02, -0.2, 0.78, -1.2 + i * 0.3);
+      for (let i = 0; i < 5; i++) b.box(0xe2e8f0, 0.02, 0.02, 2.5, -0.2, 0.2 + i * 0.33, 0);
+      break;
+    case 'whiteboard':
+      b.box(0x94a3b8, w, 1.2, 0.07, 0, 1.45, 0).box(0xffffff, w - 0.12, 1.08, 0.03, 0, 1.45, 0.04);
+      for (let r = 0; r < 4; r++) b.box(r ? 0x1e3a8a : 0xb91c1c, [1.1, 1.7, 1.4, 1.8][r], 0.045, 0.01, -0.3 + [0, 0.24, 0.1, 0.3][r], 1.84 - r * 0.24, 0.06);
+      break;
     case 'portal':
       b.add(CYL, 0xf59e0b, 0, 0.02, 0, 0, [0.85, 0.04, 0.85]).add(CYL, 0xfffbeb, 0, 0.035, 0, 0, [0.68, 0.04, 0.68]);
       break;
@@ -274,6 +320,7 @@ function buildHouse(b: Building, solid: Batch, root: THREE.Group, rooms: BuiltWo
   };
   const t = WALL_THICKNESS;
   const H = b.wallHeight;
+  const lowH = b.partitionHeight ?? b.wallHeight;
   const runs = b.closed
     ? wallRuns({ ...b, doors: [], partitions: [] })
     : wallRuns(b);
@@ -281,6 +328,8 @@ function buildHouse(b: Building, solid: Batch, root: THREE.Group, rooms: BuiltWo
     const horizontal = r.y1 === r.y2;
     const side = b.closed ? null : sideOf(r);
     const shell = side ? sides[side] : solid;
+    const inner = !b.closed && !side;
+    const top = inner ? lowH : H;
     const len = horizontal ? r.x2 - r.x1 : r.y2 - r.y1;
     const cx = (r.x1 + r.x2) / 2;
     const cz = (r.y1 + r.y2) / 2;
@@ -288,10 +337,10 @@ function buildHouse(b: Building, solid: Batch, root: THREE.Group, rooms: BuiltWo
       horizontal
         ? shell.box(color, l, h, thick, cx + along, y, cz)
         : shell.box(color, thick, h, l, cx, y, cz + along);
-    put(b.wall, H, H / 2, t, len + t);
+    put(b.wall, top, top / 2, t, len + t);
     put(b.trim, 0.42, 0.21, t + 0.05, len + t);
-    put(b.trim, 0.14, H - 0.05, t + 0.06, len + t + 0.06);
-    const n = Math.floor((len - 0.6) / 2);
+    put(b.trim, 0.14, top - 0.05, t + 0.06, len + t + 0.06);
+    const n = top < 2.3 ? 0 : Math.floor((len - 0.6) / 2);
     for (let i = 0; i < n; i++) {
       const at = (i - (n - 1) / 2) * 2;
       put(0xffffff, 1.06, 1.75, t + 0.07, 1.22, at);
@@ -343,6 +392,11 @@ function buildHouse(b: Building, solid: Batch, root: THREE.Group, rooms: BuiltWo
   const tri = new THREE.Shape([new THREE.Vector2(-span / 2, 0), new THREE.Vector2(span / 2, 0), new THREE.Vector2(0, rise)]);
   const gable = new THREE.ExtrudeGeometry(tri, { depth: t, bevelEnabled: false });
   for (const side of [-1, 1]) rb.add(gable, b.wall, side * (long / 2 - t / 2) - t / 2, H, 0, Math.PI / 2);
+  if (b.dome) {
+    const y = H + rise;
+    rb.add(CYL, b.wall, 0, y + 0.2, 0, 0, [1.05, 0.7, 1.05]).add(SPHERE, 0xfbbf24, 0, y + 0.6, 0, 0, [1.12, 1.15, 1.12])
+      .add(CONE, 0xfbbf24, 0, y + 1.9, 0, 0, [0.12, 0.5, 0.12]).add(SPHERE, 0xfde68a, 0, y + 2.2, 0, 0, 0.1);
+  }
   roof.add(rb.mesh());
   roof.position.set(b.x + b.w / 2, 0, b.y + b.h / 2);
   if (b.w < b.h) roof.rotation.y = Math.PI / 2;
@@ -393,7 +447,11 @@ export function buildWorld(map: WorldMap): BuiltWorld {
   const paint = new Batch();
   for (const g of map.grounds) {
     if (g.kind === 'road') {
-      for (let x = g.x + 0.8; x < g.x + g.w - 0.8; x += 2) paint.box(0xfde68a, 1, 0.01, 0.12, x, 0.045, g.y + g.h / 2);
+      if (g.w >= g.h) for (let x = g.x + 0.8; x < g.x + g.w - 0.8; x += 2) paint.box(0xfde68a, 1, 0.01, 0.12, x, 0.045, g.y + g.h / 2);
+      if (g.h > g.w) {
+        for (let z = g.y + 0.8; z < g.y + g.h - 0.8; z += 2) paint.box(0xfde68a, 0.12, 0.01, 1, g.x + g.w / 2, 0.05, z);
+        continue;
+      }
       paint.box(0xe5e7eb, g.w, 0.09, 0.14, g.x + g.w / 2, 0.045, g.y).box(0xe5e7eb, g.w, 0.09, 0.14, g.x + g.w / 2, 0.045, g.y + g.h);
     }
     if (g.kind === 'court') {
@@ -406,6 +464,18 @@ export function buildWorld(map: WorldMap): BuiltWorld {
       line(0.07, g.h - 0.6, g.x + g.w - 0.3, cz);
       line(0.07, g.h - 0.6, cx, cz);
       paint.add(new THREE.RingGeometry(1.13, 1.2, 32), 0xfffbeb, cx, 0.05, cz, 0, 1, -Math.PI / 2);
+    }
+    if (g.kind === 'track') {
+      for (const k of [0.12, 0.62, 1.12]) {
+        const [w, h] = [g.w - k * 2, g.h - k * 2];
+        for (const z of [g.y + k, g.y + g.h - k]) paint.box(0xfffbeb, w, 0.01, 0.06, g.x + g.w / 2, 0.055, z);
+        for (const x of [g.x + k, g.x + g.w - k]) paint.box(0xfffbeb, 0.06, 0.01, h, x, 0.055, g.y + g.h / 2);
+      }
+    }
+    if (g.kind === 'grass') {
+      const cx = g.x + g.w / 2;
+      const cz = g.y + g.h / 2;
+      paint.box(0xffffff, 0.08, 0.01, g.h - 0.4, cx, 0.06, cz).add(new THREE.RingGeometry(1.2, 1.28, 32), 0xffffff, cx, 0.065, cz, 0, 1, -Math.PI / 2);
     }
     if (g.kind === 'water') {
       paint.box(0x7d5b38, g.w + 0.3, 0.22, 0.3, g.x + g.w / 2, 0.1, g.y).box(0x7d5b38, g.w + 0.3, 0.22, 0.3, g.x + g.w / 2, 0.1, g.y + g.h)
@@ -495,8 +565,29 @@ export function buildWorld(map: WorldMap): BuiltWorld {
     root.add(g);
   }
 
+  const bulbMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd98a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const poolMat = new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffb347, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const glow = new THREE.Group();
+  for (const p of map.props) {
+    if (p.kind !== 'lamp') continue;
+    const bulb = new THREE.Sprite(bulbMat);
+    bulb.scale.setScalar(1.9);
+    bulb.position.set(p.x, 3.05, p.y);
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5), poolMat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(p.x, 0.12, p.y);
+    glow.add(bulb, pool);
+  }
+  glow.visible = false;
+  root.add(glow);
+
   return {
     root,
+    setNight: (amount) => {
+      glow.visible = amount > 0.02;
+      bulbMat.opacity = amount;
+      poolMat.opacity = amount * 0.55;
+    },
     rooms,
     flag,
     setStock: (stock, capacity) => {

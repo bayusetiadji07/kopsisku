@@ -55,6 +55,8 @@ export interface WorldBridge {
   cashierFeedbackType: 'correct' | 'wrong' | null;
   deliveryAnimSeq: number;
   coinBurstSeq: number;
+  /** Bumped to put the player at playerX/Y without a change of map. */
+  warpSeq: number;
 }
 
 /** What the world tells the React side. */
@@ -70,6 +72,7 @@ export interface WorldCallbacks {
 /** One-shot moments for the renderer to act out. */
 export type WorldEvent =
   | { type: 'map' }
+  | { type: 'warp' }
   | { type: 'step' }
   | { type: 'coins' }
   | { type: 'served'; x: number; y: number }
@@ -100,6 +103,8 @@ export interface SimNpc extends Walker {
   awayTimer: number;
   path: Point[];
   goal: Point | null;
+  /** At home for the night: not drawn, and not in anyone's way. */
+  absent: boolean;
 }
 
 export const WALK_SPEED = 150;
@@ -187,7 +192,9 @@ export class WorldSim {
       awayTimer: 0,
       path: [],
       goal: null,
+      absent: false,
     }));
+    this.setAbsent();
     this.queueCap = 2;
     this.queueGrow = 0;
     this.portalCooldown = 1;
@@ -209,6 +216,13 @@ export class WorldSim {
     } else if (next.timePhase !== prev.timePhase && next.timePhase === 'ISTIRAHAT') {
       this.reshuffleQueue();
     }
+    this.setAbsent();
+    if (next.mapId === prev.mapId && next.warpSeq !== prev.warpSeq) {
+      const spot = this.grid.nearestFree(next.playerX, next.playerY);
+      if (spot) Object.assign(this.player, spot, { speed: 0 });
+      this.stopTap();
+      this.events.push({ type: 'warp' });
+    }
     if (next.cashierFeedbackSeq !== prev.cashierFeedbackSeq && next.cashierFeedbackType) {
       this.cashierFeedback(next.cashierFeedbackType);
     }
@@ -219,6 +233,11 @@ export class WorldSim {
       this.events.push({ type: 'delivery' });
       this.cb.onDeliveryAnimPlayed();
     }
+  }
+
+  private setAbsent() {
+    const dark = this.bridge.timePhase === 'SUBUH' || this.bridge.timePhase === 'MALAM';
+    for (const n of this.npcs) n.absent = dark && Boolean(n.spawn.daytimeOnly);
   }
 
   /** Walking input in world axes, already turned to match the camera. */

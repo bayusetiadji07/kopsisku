@@ -26,6 +26,8 @@ export interface ChallengeOutcomeMeta {
   pointsEarned: number;
   hintsUsed: number;
   hadWrongAttempt: boolean;
+  /** Reading questions in the task, and those right without help. */
+  reading?: { asked: number; firstTry: number };
 }
 
 interface ChallengePanelProps {

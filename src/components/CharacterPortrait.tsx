@@ -114,6 +114,50 @@ export function CharacterPortrait({
           peci: false,
           glasses: false,
         };
+      case 'ibu':
+        return {
+          bg: '#FCE7F3',
+          skin: '#F1C29B',
+          hair: '#2C1E18',
+          shirt: '#F9A8D4',
+          accent: '#FEF3C7',
+          hijab: '#FBCFE8',
+          peci: false,
+          glasses: false,
+        };
+      case 'pak_joko':
+        return {
+          bg: '#FFEDD5',
+          skin: '#C98A5E',
+          hair: '#111827',
+          shirt: '#F97316',
+          accent: '#FFFFFF',
+          hijab: null,
+          peci: false,
+          glasses: false,
+        };
+      case 'pak_rt':
+        return {
+          bg: '#FEF3C7',
+          skin: '#C68A60',
+          hair: '#6B7280',
+          shirt: '#7C2D12',
+          accent: '#FCD34D',
+          hijab: null,
+          peci: true,
+          glasses: false,
+        };
+      case 'bu_nila':
+        return {
+          bg: '#E0E7FF',
+          skin: '#F0BD95',
+          hair: '#1C1917',
+          shirt: '#4338CA',
+          accent: '#C7D2FE',
+          hijab: null,
+          peci: false,
+          glasses: true,
+        };
       case 'siswa':
         return {
           bg: '#E0E7FF',

@@ -82,7 +82,10 @@ export function collectSolids(map: WorldMap): Solid[] {
       });
       continue;
     }
-    for (const r of wallRuns(b)) out.push(runToSolid(r, b.wallHeight, true));
+    for (const r of wallRuns(b)) {
+      const inner = b.partitions?.includes(r);
+      out.push(runToSolid(r, inner ? b.partitionHeight ?? b.wallHeight : b.wallHeight, true));
+    }
   }
   for (const f of map.fences) out.push(runToSolid(f, f.height, false));
   for (const g of map.grounds) {

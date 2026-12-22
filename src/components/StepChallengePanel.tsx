@@ -140,6 +140,10 @@ export function StepChallengePanel({
       pointsEarned: pointsForSteps(records),
       hintsUsed: Math.max(...records.map((r) => r.hintLevel)),
       hadWrongAttempt: records.some((r) => r.wrongAttempts > 0),
+      reading: {
+        asked: steps.filter((s) => s.skill === 'literasi').length,
+        firstTry: steps.filter((s, i) => s.skill === 'literasi' && !records[i].wrongAttempts && !records[i].hintLevel).length,
+      },
     });
   };
 
@@ -222,14 +226,24 @@ export function StepChallengePanel({
         <div>
         <p className={`mt-3.5 leading-relaxed font-medium ${body}`}>{challenge.prompt}</p>
 
-        <dl className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2">
+        {challenge.passage && (
+          <article className="mt-3 p-3.5 sm:p-4 rounded-xl bg-white border border-[#E5D3B3]">
+            <h3 className="font-display font-bold text-base sm:text-lg leading-tight">{challenge.passage.title}</h3>
+            <p className="text-xs text-[#6D5647] mt-0.5">{challenge.passage.byline}</p>
+            {challenge.passage.paragraphs.map((p) => (
+              <p key={p} className={`mt-2 leading-relaxed ${body}`}>{p}</p>
+            ))}
+          </article>
+        )}
+
+        {challenge.contextData.length > 0 && <dl className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2">
           {challenge.contextData.map((row) => (
             <div key={row.label} className="p-2.5 rounded-xl bg-white border border-[#E5D3B3]">
               <dt className="text-[11px] text-[#6D5647]">{row.label}</dt>
               <dd className="font-mono-num text-xs sm:text-sm font-bold mt-0.5">{row.value}</dd>
             </div>
           ))}
-        </dl>
+        </dl>}
 
         {challenge.table && (
           <div className="mt-3 overflow-x-auto rounded-xl border border-[#E5D3B3] bg-white">
@@ -309,7 +323,7 @@ export function StepChallengePanel({
             </p>
 
             {step.inputType === 'choice' && (
-              <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2" role="radiogroup" aria-label={step.inputLabel}>
+              <div className={`mt-3 grid grid-cols-1 gap-2 ${step.skill ? '' : 'sm:grid-cols-3'}`} role="radiogroup" aria-label={step.inputLabel}>
                 {step.choices!.map((o) => (
                   <button
                     key={o.id}
