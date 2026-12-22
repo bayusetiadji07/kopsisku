@@ -88,7 +88,7 @@ const base: WorldBridge = {
   timePhase: 'PAGI', day: 1, stock: { alatTulis: 50, snack: 50, atribut: 50 },
   shelfCapacity: 100, satisfaction: 4.5, activeTargetId: null, activeTargetMap: null,
   paused: false, queueTimerEnabled: true, cashierFeedbackSeq: 0, cashierFeedbackType: null,
-  deliveryAnimSeq: 0, coinBurstSeq: 0, warpSeq: 0,
+  deliveryAnimSeq: 0, coinBurstSeq: 0, warpSeq: 0, tired: false,
 };
 const callbacks = () => ({
   onNearestChange: vi.fn(), onInteract: vi.fn<(id: InteractableType) => void>(),

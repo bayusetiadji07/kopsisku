@@ -29,13 +29,18 @@ import {
   SCHOOL_RETURN,
   TILE_SIZE,
   WHOLESALE_MAP,
+  NpcSpawn,
   placeName,
 } from './world/mapData';
-import { WorldBridge } from './world/simulation';
+import { WorldBridge, WorldSim } from './world/simulation';
 import {
   ChallengeOutcomeMeta,
   ChallengePanel,
 } from './components/ChallengePanel';
+import { BelanjaModal } from './components/BelanjaModal';
+import { Choice, ChoiceModal } from './components/ChoiceModal';
+import { DiriModal } from './components/DiriModal';
+import { MapModal } from './components/MiniMap';
 import { ChapterCutscene } from './components/ChapterCutscene';
 import { DialogBox } from './components/DialogBox';
 import { StepChallengePanel } from './components/StepChallengePanel';
@@ -57,6 +62,7 @@ import {
   HabitId,
   InteractableInfo,
   InteractableType,
+  MapId,
   PlayerGender,
   TimePhase,
   UniformId,
@@ -122,6 +128,36 @@ import {
   recordHabit,
   recordReading,
 } from './utils/habits';
+import { generateTanyaTeman, smallTalk } from './utils/crowdTalk';
+import {
+  Diri,
+  GOALS,
+  NEEDS,
+  NeedId,
+  REST,
+  SHOPS,
+  ShopId,
+  afterJob,
+  affect,
+  bathe,
+  buy,
+  buyGoal,
+  clearDiri,
+  daySummary,
+  didToday,
+  exert,
+  homeMeal,
+  HOME_MEAL,
+  isTired,
+  loadDiri,
+  makePlan,
+  markToday,
+  newDiri,
+  nextDay,
+  passTime,
+  persistDiri,
+  servesWell,
+} from './utils/needs';
 import {
   applyCashierSale,
   restockShelves,
@@ -159,6 +195,13 @@ const STATION_JOBS: Partial<
   obj_gudang: generatePesanStok,
   obj_kebun: generatePanenKebun,
   obj_timbangan: generateKemasUlang,
+};
+
+/** Sellers who will also serve a hungry student. */
+const SELLERS: Partial<Record<InteractableType, { shop: ShopId; job: string }>> = {
+  npc_bu_tini: { shop: 'kantin', job: 'Hitung kebutuhan bahan untuk resep kantin.' },
+  npc_bu_ijah: { shop: 'warung', job: 'Bandingkan strategi harga di warung.' },
+  npc_bang_jali: { shop: 'pasar', job: 'Hitung diskon bertingkat di lapaknya.' },
 };
 
 function buildStoryChallenge(
@@ -236,7 +279,17 @@ export default function App() {
   const [bedOpen, setBedOpen] = useState(false);
   const [habitLog, setHabitLog] = useState<HabitLog>(EMPTY_LOG);
   /** The player asked to be shown the way to a habit instead of the quest. */
-  const [guide, setGuide] = useState<{ id: InteractableType; label: string } | null>(null);
+  const [guide, setGuide] = useState<{ id: InteractableType; label: string; map?: MapId } | null>(null);
+  const [diri, setDiri] = useState<Diri>(() => newDiri(1));
+  const [tired, setTired] = useState(false);
+  const [diriOpen, setDiriOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState<ShopId | null>(null);
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const simRef = useRef<WorldSim | null>(null);
+  /** The clock as the body last felt it. */
+  const feltRef = useRef<{ day: number; time: number } | null>(null);
+  const lowRef = useRef<NeedId[]>([]);
   const [warpSeq, setWarpSeq] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   /** The dark between one day and the next. */
@@ -497,8 +550,45 @@ export default function App() {
   // The journal sits beside the save, one for each account on this device
   const playing = save !== null;
   useEffect(() => {
-    if (playing) setHabitLog(loadHabitLog(authUser?.uid ?? null));
+    if (!playing) return;
+    const uid = authUser?.uid ?? null;
+    setHabitLog(loadHabitLog(uid));
+    setDiri(loadDiri(uid, latestSaveRef.current?.day ?? 1));
   }, [playing, authUser]);
+
+  const updateDiri = useCallback(
+    (change: (d: Diri) => Diri) => {
+      setDiri((prev) => {
+        const next = change(prev);
+        if (next !== prev) persistDiri(next, authUser?.uid ?? null);
+        return next;
+      });
+    },
+    [authUser]
+  );
+
+  // Every way the clock can move, the body feels: waiting, working, walking in
+  const clockDay = save?.day;
+  const clockTime = save?.timeMinutes;
+  useEffect(() => {
+    if (clockDay === undefined || clockTime === undefined) {
+      feltRef.current = null;
+      return;
+    }
+    const felt = feltRef.current;
+    feltRef.current = { day: clockDay, time: clockTime };
+    if (felt?.day === clockDay && clockTime > felt.time) updateDiri((d) => passTime(d, clockTime - felt.time));
+  }, [clockDay, clockTime, updateDiri]);
+
+  // Say it once when something runs low, not on every tick after
+  useEffect(() => {
+    if (!playing) return;
+    setTired((was) => isTired(diri, was));
+    const low = NEEDS.filter((n) => diri.needs[n.id] < 25);
+    const fresh = low.find((n) => !lowRef.current.includes(n.id));
+    lowRef.current = low.map((n) => n.id);
+    if (fresh) setNotice(fresh.id === 'stamina' && diri.needs.stamina > 12 ? 'Staminamu menipis. Duduk di bangku atau makan dulu.' : fresh.warn);
+  }, [diri, playing]);
 
   const updateLog = useCallback(
     (change: (log: HabitLog) => HabitLog) => {
@@ -585,12 +675,27 @@ export default function App() {
       questLogOpen ||
       journalOpen ||
       bedOpen ||
+      diriOpen ||
+      mapOpen ||
+      shopOpen ||
+      choice ||
       dawn ||
       upgradeShopOpen ||
       menuOpen ||
       activeCutscene ||
       endingModalOpen
   );
+
+  useEffect(() => {
+    if (screen !== 'PLAYING' || isOverlayPaused) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey) return;
+      if (e.code === 'KeyM') setMapOpen(true);
+      if (e.code === 'KeyT') setDiriOpen(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [screen, isOverlayPaused]);
 
   // Passive clock progression
   useEffect(() => {
@@ -616,6 +721,7 @@ export default function App() {
       const done = doneOn(log, day).length;
       const bonus = healthyDayBonus(done);
       const wake = asleepOnTime ? WAKE_EARLY : WAKE_LATE;
+      updateDiri((d) => nextDay(d, day + 1, asleepOnTime));
       setBedOpen(false);
       setNearest(null);
       setGuide(null);
@@ -636,15 +742,17 @@ export default function App() {
       setDawn({
         day: day + 1,
         time: jam(wake),
-        text: asleepOnTime
-          ? bonus
-            ? `Kemarin ${done} dari 7 kebiasaan selesai. Badanmu bugar, kepuasan pembeli naik.`
-            : `Kemarin ${done} dari 7 kebiasaan selesai. Hari baru, kesempatan baru.`
-          : 'Kamu tidur terlalu larut dan bangun kesiangan. Malam ini coba tidur lebih awal.',
+        text: `${
+          asleepOnTime
+            ? bonus
+              ? `Kemarin ${done} dari 7 kebiasaan selesai. Badanmu bugar, kepuasan pembeli naik.`
+              : `Kemarin ${done} dari 7 kebiasaan selesai. Hari baru, kesempatan baru.`
+            : 'Kamu tidur terlalu larut dan bangun kesiangan. Malam ini coba tidur lebih awal.'
+        } ${daySummary(diri)}`,
       });
       soundFX.playNotification();
     },
-    [save, habitLog, updateLog]
+    [save, habitLog, updateLog, diri, updateDiri]
   );
 
   useEffect(() => {
@@ -680,6 +788,8 @@ export default function App() {
     }
     clearHabitLog(uid);
     setHabitLog(EMPTY_LOG);
+    clearDiri(uid);
+    setDiri(newDiri(1));
     setGuide(null);
     setEndingModalOpen(false);
     setScreen('PLAYING');
@@ -707,6 +817,13 @@ export default function App() {
         speakerRole: 'Di rumah',
         expression: 'happy',
         text: 'Kebiasaan baikmu tercatat di tombol Kebiasaan. Dari sana kamu juga bisa minta ditunjukkan jalannya.',
+      },
+      {
+        speakerId: 'ibu',
+        speakerName: 'Ibu',
+        speakerRole: 'Di rumah',
+        expression: 'normal',
+        text: 'Ini uang sakumu hari ini, Rp15.000. Ketuk fotomu di pojok kiri atas untuk membaginya: untuk makan, keperluan, dan tabungan. Jaga juga badanmu, jangan sampai lapar atau kelelahan.',
       },
     ]);
   };
@@ -813,8 +930,19 @@ export default function App() {
     [save, habitLog, updateLog]
   );
 
+  /** Spend some minutes and feel the good of it. */
+  const care = useCallback(
+    (minutes: number, text: string, change: (d: Diri) => Diri) => {
+      setSave((prev) => (prev ? { ...prev, timeMinutes: spend(prev.timeMinutes, minutes) } : prev));
+      updateDiri(change);
+      setNotice(text);
+      soundFX.playNotification();
+    },
+    [updateDiri]
+  );
+
   const handleInteract = useCallback(
-    (id: InteractableType) => {
+    (id: InteractableType, who?: NpcSpawn) => {
       if (!save || isOverlayPaused) return;
 
       // 1. Portals
@@ -944,7 +1072,70 @@ export default function App() {
               ? 'Kebiasaan hari ini sudah lengkap. Ibu bangga padamu. Selamat beristirahat!'
               : 'Kebiasaanmu sudah bagus hari ini. Nanti malam jangan tidur terlalu larut, ya.'
           ),
+          ...(!diri.plan && diri.dompet > 0
+            ? [home('Uang sakumu sudah dibagi belum? Ketuk fotomu di pojok kiri atas, lalu tentukan untuk makan, keperluan, dan tabungan.')]
+            : []),
         ]);
+        return;
+      }
+      if (id === 'obj_sofa' || id === 'obj_bangku_sekolah' || id === 'obj_bangku_lapangan') {
+        if (diri.needs.stamina > 92) setNotice('Badanmu masih segar. Lanjutkan kegiatanmu!');
+        else care(REST.minutes, `Kamu duduk ${REST.minutes} menit. Stamina naik ${REST.gives.stamina}.`, (d) => affect(d, REST.gives));
+        return;
+      }
+      if (id === 'obj_kamar_mandi') {
+        if (diri.needs.bersih > 90) setNotice('Kamu baru saja mandi. Badanmu masih bersih.');
+        else care(10, diri.items.sabun ? `Segar! Sabun tersisa untuk ${diri.items.sabun - 1} kali mandi.` : 'Kamu mandi tanpa sabun. Beli sabun di Warung Bu Ijah, ya.', bathe);
+        return;
+      }
+      if (id === 'obj_dispenser') {
+        const { price } = GOALS[0];
+        if (!diri.owned.includes('botol')) setNotice(`Kamu belum punya botol minum. Tabung Rp${price.toLocaleString('id-ID')} di celengan untuk membelinya.`);
+        else if (diri.needs.minum > 92) setNotice('Botolmu masih penuh.');
+        else care(1, 'Botolmu terisi penuh, gratis. Minum naik 50.', (d) => affect(d, { minum: 50 }));
+        return;
+      }
+      if (id === 'obj_meja_makan') {
+        const meal = homeMeal(timeMinutes);
+        const hot = meal && !didToday(diri, meal) ? meal : null;
+        setChoice({
+          title: 'Meja Makan',
+          subtitle: hot ? `Ibu sudah menyiapkan ${hot}.` : 'Makanan rumah tersedia saat sarapan dan makan malam.',
+          options: [
+            {
+              label: hot ? `Siapkan ${hot} bergizi` : 'Belajar membaca label gizi',
+              about: `Baca label gizi dan hitung takarannya${hot ? ', lalu makan' : ''}. Tercatat di jurnal.`,
+              run: () => openChallenge(HABIT_JOBS.obj_meja_makan!(grade), false),
+            },
+            ...(hot
+              ? [{ label: 'Langsung makan', about: 'Mengenyangkan, tetapi tidak tercatat di jurnal.', run: () => care(15, `Nikmat! Kamu sudah ${hot}.`, (d) => affect(markToday(d, hot), HOME_MEAL)) }]
+              : []),
+            { label: 'Minum air putih', about: 'Gratis di rumah. Minum naik 50.', run: () => care(1, 'Segelas besar air putih. Minum naik 50.', (d) => affect(d, { minum: 50 })) },
+          ],
+        });
+        return;
+      }
+      if (who) {
+        const pupil = who.roams === 'siswa';
+        const met = didToday(diri, `sapa_${who.name}`);
+        setDialogLines([
+          {
+            speakerId: 'acak',
+            speakerName: who.name,
+            speakerRole: pupil ? 'Siswa SMPN 3 Besuki' : 'Warga kampung',
+            expression: met ? 'normal' : 'happy',
+            text: smallTalk(pupil, timePhase),
+            look: who.look,
+          },
+        ]);
+        if (!met) {
+          updateDiri((d) => affect(markToday(d, `sapa_${who.name}`), { ceria: 6 }));
+          setSave((prev) => (prev ? { ...prev, timeMinutes: spend(prev.timeMinutes, 2) } : prev));
+          if (pupil && Math.random() < 0.35) {
+            setPendingAdvanceAfterDialog(false);
+            setPendingChallengeAfterDialog({ data: generateTanyaTeman(who.name.split(' (')[0], grade), advancesStoryStep: false });
+          }
+        }
         return;
       }
       const habitJob = HABIT_JOBS[id];
@@ -991,6 +1182,21 @@ export default function App() {
       }
 
       const job = STATION_JOBS[id];
+      const seller = SELLERS[id];
+      if (job && seller) {
+        const { name, seller: person, open, items } = SHOPS[seller.shop];
+        if (timeMinutes >= open[0] && timeMinutes < open[1]) {
+          setChoice({
+            title: name,
+            subtitle: 'Ada yang bisa dibantu?',
+            options: [
+              { label: 'Belanja untuk diri sendiri', about: `${items.slice(0, 3).map((i) => i.label).join(', ')}, dan lainnya. Memakai uang sakumu.`, run: () => setShopOpen(seller.shop) },
+              { label: `Bantu ${person}`, about: seller.job, run: () => openChallenge(job(grade), false) },
+            ],
+          });
+          return;
+        }
+      }
       if (job) {
         openChallenge(job(grade), false);
         return;
@@ -1043,6 +1249,10 @@ export default function App() {
       guide,
       habitLog,
       markHabit,
+      timePhase,
+      diri,
+      updateDiri,
+      care,
     ]
   );
 
@@ -1071,6 +1281,25 @@ export default function App() {
         : prev
     );
   }, []);
+
+  const handleShopping = (shop: ShopId, cart: Record<string, number>, firstTry: boolean) => {
+    if (!save || !buy(diri, shop, cart)) return;
+    updateDiri((d) => buy(d, shop, cart) ?? d);
+    setShopOpen(null);
+    soundFX.playSuccess();
+    setNotice(firstTry ? 'Hitunganmu tepat! +20 poin numerasi.' : 'Belanja selesai. Hitungannya sudah benar.');
+    setSave((prev) => {
+      if (!prev) return prev;
+      const s = prev.categoryStats.Bilangan;
+      const points = firstTry ? 20 : 5;
+      return {
+        ...prev,
+        timeMinutes: spend(prev.timeMinutes, 5),
+        numeracyPoints: prev.numeracyPoints + points,
+        categoryStats: { ...prev.categoryStats, Bilangan: { attempts: s.attempts + (firstTry ? 1 : 2), correct: s.correct + 1, points: s.points + points } },
+      };
+    });
+  };
 
   const handleBuyUpgrade = (key: UpgradeKey) => {
     setSave((prev) => {
@@ -1126,6 +1355,15 @@ export default function App() {
       const { minutes } = data;
       setSave((prev) => (prev ? { ...prev, timeMinutes: spend(prev.timeMinutes, minutes) } : prev));
     }
+    if (data.stationKind === 'kebiasaan') {
+      const meal = homeMeal(save.timeMinutes);
+      const sold = data.id === 'habit_bank_sampah' && !didToday(diri, 'bank_sampah');
+      updateDiri((d) => afterJob(d, data.id, meal));
+      if (sold) setNotice('Botol bekasmu laku Rp4.000. Uangnya masuk ke dompetmu.');
+    }
+    // A buyer notices who is serving: worn, grubby or glum halves the goodwill
+    const smile = data.stationKind === 'kasir' && !servesWell(diri) ? 0.5 : 1;
+    if (smile < 1) setNotice('Pembeli melihatmu lesu. Mandi atau bersantai dulu agar pelayananmu ramah.');
     const cat = data.category;
 
     // Trigger coin particle burst + coin Web Audio SFX on every solved transaction!
@@ -1188,7 +1426,7 @@ export default function App() {
         cash: Math.max(0, prev.cash + earned),
         satisfaction: Math.max(
           1.0,
-          Math.min(5.0, prev.satisfaction + data.satisfactionDeltaCorrect)
+          Math.min(5.0, prev.satisfaction + data.satisfactionDeltaCorrect * smile)
         ),
         numeracyPoints: prev.numeracyPoints + pointsEarned,
         categoryStats: {
@@ -1233,9 +1471,10 @@ export default function App() {
     }
   };
 
-  const handlePlayerMove = useCallback((x: number, y: number) => {
+  const handlePlayerMove = useCallback((x: number, y: number, effort: number) => {
     setSave((prev) => (prev ? { ...prev, playerX: x, playerY: y } : prev));
-  }, []);
+    updateDiri((d) => exert(d, effort));
+  }, [updateDiri]);
 
   const handleDeliveryAnimPlayed = useCallback(() => {
     setSave((prev) =>
@@ -1271,6 +1510,8 @@ export default function App() {
     clearSaveState(uid);
     clearHabitLog(uid);
     setHabitLog(EMPTY_LOG);
+    clearDiri(uid);
+    setDiri(newDiri(1));
     setGuide(null);
     if (uid) {
       void deleteCloudSaveState(uid).catch((err) => {
@@ -1305,7 +1546,7 @@ export default function App() {
       shelfCapacity: shelfCapacity(save.upgrades),
       satisfaction: save.satisfaction,
       activeTargetId: guide?.id ?? activeStep?.targetId ?? null,
-      activeTargetMap: guide ? 'school' : activeStep?.targetMap ?? null,
+      activeTargetMap: guide ? guide.map ?? 'school' : activeStep?.targetMap ?? null,
       paused: isOverlayPaused,
       queueTimerEnabled: save.queueTimerEnabled,
       cashierFeedbackSeq: cashierFeedback.seq,
@@ -1313,6 +1554,7 @@ export default function App() {
       deliveryAnimSeq,
       coinBurstSeq,
       warpSeq,
+      tired,
     };
   }, [
     save,
@@ -1325,6 +1567,7 @@ export default function App() {
     coinBurstSeq,
     warpSeq,
     guide,
+    tired,
   ]);
 
   if (screen === 'TITLE' || !save || !bridgeState) {
@@ -1362,6 +1605,7 @@ export default function App() {
       >
         <GameCanvas3D
           bridgeState={bridgeState}
+          simRef={simRef}
           joystickVector={joystickVector}
           actionTriggerCount={actionTriggerCount}
           onNearestChange={setNearest}
@@ -1373,6 +1617,9 @@ export default function App() {
       </Suspense>
 
       <GameHUD
+        profile={save.profile}
+        diri={diri}
+        simRef={simRef}
         day={save.day}
         timeMinutes={save.timeMinutes}
         timePhase={timePhase}
@@ -1387,39 +1634,62 @@ export default function App() {
         guideLabel={guide?.label ?? null}
         activeStep={activeStep}
         storyCompleted={save.storyCompleted}
-        soundEnabled={save.soundEnabled}
-        showTouchControls={showTouchControls}
-        queueTimerEnabled={save.queueTimerEnabled}
         displayDevice={displayDevice}
         isCompactHeight={isCompactHeight}
-        isFullscreen={isFullscreen}
+        onOpenDiri={() => setDiriOpen(true)}
+        onOpenMap={() => setMapOpen(true)}
         onOpenQuestLog={() => setQuestLogOpen(true)}
         onOpenJournal={() => setJournalOpen(true)}
         onOpenUpgradeShop={() => setUpgradeShopOpen(true)}
         onOpenMenu={() => setMenuOpen(true)}
-        onToggleSound={() => {
-          const nextEnabled = !save.soundEnabled;
-          soundFX.setEnabled(nextEnabled);
-          if (nextEnabled) {
-            soundFX.playBlip(660, 0.08, 0.18);
-          }
-          setSave((prev) =>
-            prev ? { ...prev, soundEnabled: nextEnabled } : prev
-          );
-        }}
-        onToggleTouchControls={() => setShowTouchControls((v) => !v)}
-        onToggleQueueTimer={() =>
-          setSave((prev) =>
-            prev
-              ? { ...prev, queueTimerEnabled: !prev.queueTimerEnabled }
-              : prev
-          )
-        }
-        onToggleFullscreen={handleToggleFullscreen}
       />
 
+      {diriOpen && (
+        <DiriModal
+          diri={diri}
+          name={save.profile.name}
+          displayDevice={displayDevice}
+          onPlan={(plan) => {
+            updateDiri((d) => makePlan(d, plan) ?? d);
+            soundFX.playSuccess();
+          }}
+          onBuyGoal={(id) => {
+            updateDiri((d) => buyGoal(d, id) ?? d);
+            soundFX.playSuccess();
+          }}
+          onClose={() => setDiriOpen(false)}
+        />
+      )}
+
+      {mapOpen && (
+        <MapModal
+          simRef={simRef}
+          mapId={save.currentMap}
+          guideId={guide?.id ?? null}
+          displayDevice={displayDevice}
+          onPick={(p) => {
+            setGuide(guide?.id === p.id ? null : { id: p.id, label: p.label, map: save.currentMap });
+            setMapOpen(false);
+          }}
+          onClose={() => setMapOpen(false)}
+        />
+      )}
+
+      {choice && <ChoiceModal choice={choice} displayDevice={displayDevice} onClose={() => setChoice(null)} />}
+
+      {shopOpen && (
+        <BelanjaModal
+          shop={shopOpen}
+          diri={diri}
+          displayDevice={displayDevice}
+          onBuy={(cart, firstTry) => handleShopping(shopOpen, cart, firstTry)}
+          onWrong={() => soundFX.playError()}
+          onClose={() => setShopOpen(null)}
+        />
+      )}
+
       {notice && !isOverlayPaused && (
-        <div role="status" className="pointer-events-none fixed inset-x-0 top-36 sm:top-28 z-20 flex justify-center px-4">
+        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-44 sm:bottom-24 z-20 flex justify-center px-4">
           <p className="max-w-md rounded-xl bg-[#0F766E] text-white text-sm font-bold px-4 py-2.5 shadow-lg text-center">{notice}</p>
         </div>
       )}
@@ -1470,7 +1740,7 @@ export default function App() {
         <div className="pointer-events-none fixed bottom-6 inset-x-0 z-20 safe-pb flex justify-center px-4">
           <button
             type="button"
-            onClick={() => handleInteract(nearest.id)}
+            onClick={() => setActionTriggerCount((c) => c + 1)}
             className={`pointer-events-auto ${
               displayDevice === 'ifp'
                 ? 'min-h-[52px] px-5 py-2.5 text-base'

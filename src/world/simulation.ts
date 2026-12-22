@@ -30,6 +30,7 @@ import {
   getWorldMap,
   toInteractable,
 } from './mapData';
+import { makeCrowd, nextSpot } from './crowd';
 import { NavGrid, Point } from './navGrid';
 
 /** What the React side tells the world. */
@@ -57,13 +58,17 @@ export interface WorldBridge {
   coinBurstSeq: number;
   /** Bumped to put the player at playerX/Y without a change of map. */
   warpSeq: number;
+  /** Worn out: no running, and slower on the feet. */
+  tired: boolean;
 }
 
 /** What the world tells the React side. */
 export interface WorldCallbacks {
   onNearestChange: (info: InteractableInfo | null) => void;
-  onInteract: (id: InteractableType) => void;
-  onPlayerMove: (x: number, y: number) => void;
+  /** `who` comes along when it is someone from the random crowd. */
+  onInteract: (id: InteractableType, who?: NpcSpawn) => void;
+  /** `effort` is seconds on the move since last time; a run counts for more. */
+  onPlayerMove: (x: number, y: number, effort: number) => void;
   onDeliveryAnimPlayed: () => void;
   /** A customer ran out of patience and left the counter unserved. */
   onCustomerWalkout: () => void;
@@ -110,6 +115,8 @@ export interface SimNpc extends Walker {
 export const WALK_SPEED = 150;
 export const RUN_SPEED = 245;
 const REACH = 72;
+const TIRED_PACE = 0.72;
+const WALK_EFFORT = 0.12;
 const FACING: Record<Side, number> = {
   s: 0,
   e: Math.PI / 2,
@@ -150,6 +157,7 @@ export class WorldSim {
   private stations: InteractableInfo[] = [];
   private portalCooldown = 1;
   private reportTimer = 0;
+  private effort = 0;
   private stepTimer = 0;
   private queueCap = 2;
   private queueGrow = 0;
@@ -177,14 +185,23 @@ export class WorldSim {
     this.player.y = spot.y;
     this.player.speed = 0;
     let queue = 0;
-    this.npcs = this.map.npcs.map((spawn) => ({
+    const few = this.bridge.displayDevice === 'mobile';
+    const crowd =
+      id === 'school'
+        ? makeCrowd(this.bridge.timePhase, few ? { siswa: 7, warga: 4, ayam: 3, kucing: 1 } : { siswa: 12, warga: 7, ayam: 5, kucing: 2 })
+        : [];
+    for (const c of crowd) {
+      if (!c.interactId) continue;
+      this.stations.push({ id: c.interactId, label: c.name, actionLabel: `Sapa ${c.name}`, map: id, x: c.x * TILE_SIZE, y: c.y * TILE_SIZE });
+    }
+    this.npcs = [...this.map.npcs, ...crowd].map((spawn) => ({
       spawn,
       x: spawn.x * TILE_SIZE,
       y: spawn.y * TILE_SIZE,
       heading: FACING[spawn.facing ?? 's'],
       speed: 0,
       patrolIndex: 0,
-      waitTimer: 0.4 + Math.random() * 1.4,
+      waitTimer: 0.4 + Math.random() * (spawn.roams ? 6 : 1.4),
       queueIndex: spawn.joinsBreakQueue ? queue++ : -1,
       atCounter: false,
       queueWaitSeconds: 0,
@@ -211,7 +228,8 @@ export class WorldSim {
     this.bridge = { ...next };
     if (next.paused) this.stopTap();
 
-    if (next.mapId !== prev.mapId) {
+    if (next.mapId !== prev.mapId || next.day !== prev.day) {
+      // A new day also brings a new crowd
       this.loadMap(next.mapId, next.playerX, next.playerY);
     } else if (next.timePhase !== prev.timePhase && next.timePhase === 'ISTIRAHAT') {
       this.reshuffleQueue();
@@ -236,8 +254,32 @@ export class WorldSim {
   }
 
   private setAbsent() {
-    const dark = this.bridge.timePhase === 'SUBUH' || this.bridge.timePhase === 'MALAM';
-    for (const n of this.npcs) n.absent = dark && Boolean(n.spawn.daytimeOnly);
+    const { timePhase } = this.bridge;
+    const dark = timePhase === 'SUBUH' || timePhase === 'MALAM';
+    for (const n of this.npcs) {
+      const { roams } = n.spawn;
+      if (!roams) {
+        n.absent = dark && Boolean(n.spawn.daytimeOnly);
+        continue;
+      }
+      const at = nextSpot(roams, timePhase);
+      if (at && n.absent) Object.assign(n, this.around(at), { path: [], goal: null });
+      n.absent = !at;
+    }
+  }
+
+  /** A spot near `at`, so a crowd does not stack up on one tile. */
+  private around(at: { x: number; y: number }): Point {
+    const jitter = () => (Math.random() - 0.5) * TILE_SIZE * 1.4;
+    const p = { x: at.x * TILE_SIZE, y: at.y * TILE_SIZE };
+    const near = { x: p.x + jitter(), y: p.y + jitter() };
+    return this.grid.isFree(near.x, near.y) && !wallBetween(p.x, p.y, near.x, near.y, this.solids) ? near : p;
+  }
+
+  private use(s: InteractableInfo) {
+    const who = this.npcFor(s.id)?.spawn;
+    if (who?.roams) this.cb.onInteract(s.id, who);
+    else this.cb.onInteract(s.id);
   }
 
   /** Walking input in world axes, already turned to match the camera. */
@@ -259,10 +301,11 @@ export class WorldSim {
     let best = 44;
     for (const s of this.livingStations()) {
       const npc = this.npcFor(s.id);
-      const d = Math.min(
-        Math.hypot(s.x - x, s.y - y),
-        npc ? Math.hypot(npc.x - x, npc.y - y) : Infinity
-      );
+      const d =
+        Math.min(
+          Math.hypot(s.x - x, s.y - y),
+          npc ? Math.hypot(npc.x - x, npc.y - y) : Infinity
+        ) + (npc?.spawn.roams ? 14 : 0); // a passer-by gives way to the counter behind
       if (d < best) {
         best = d;
         hit = s;
@@ -275,7 +318,7 @@ export class WorldSim {
 
     if (hit && this.canReach(hit)) {
       this.stopTap();
-      this.cb.onInteract(hit.id);
+      this.use(hit);
       return;
     }
     const goal = hit ?? { x, y };
@@ -285,12 +328,15 @@ export class WorldSim {
     this.tapGoal = path[path.length - 1];
     this.tapInteract = hit?.id ?? null;
     this.tapStuck = 0;
+    // Someone who has been waved at waits to be reached
+    const waved = hit && this.npcFor(hit.id);
+    if (waved && waved.spawn.roams) Object.assign(waved, { waitTimer: 9, path: [], goal: null });
   }
 
   /** The action key or button. */
   interact() {
     if (this.bridge.paused || !this.nearest) return;
-    this.cb.onInteract(this.nearest.id);
+    this.use(this.nearest);
   }
 
   private npcFor(id: InteractableType): SimNpc | undefined {
@@ -299,9 +345,10 @@ export class WorldSim {
 
   /** People move, so a person's station is wherever they stand now. */
   private livingStations(): InteractableInfo[] {
-    return this.stations.map((s) => {
+    return this.stations.flatMap((s) => {
       const npc = this.npcFor(s.id);
-      return npc?.spawn.patrol ? { ...s, x: npc.x, y: npc.y } : s;
+      if (npc?.absent) return npc.spawn.roams ? [] : [s];
+      return npc?.spawn.patrol || npc?.spawn.roams ? [{ ...s, x: npc.x, y: npc.y }] : [s];
     });
   }
 
@@ -348,7 +395,8 @@ export class WorldSim {
     this.reportTimer += dt;
     if (this.reportTimer >= 1) {
       this.reportTimer = 0;
-      this.cb.onPlayerMove(Math.round(this.player.x), Math.round(this.player.y));
+      this.cb.onPlayerMove(Math.round(this.player.x), Math.round(this.player.y), this.effort);
+      this.effort = 0;
     }
   }
 
@@ -368,10 +416,9 @@ export class WorldSim {
         ? this.livingStations().find((s) => s.id === this.tapInteract)
         : undefined;
       if (target && !this.isPortal(target.id) && this.canReach(target)) {
-        const id = target.id;
         this.stopTap();
         p.speed = 0;
-        this.cb.onInteract(id);
+        this.use(target);
         return;
       }
       while (
@@ -397,7 +444,8 @@ export class WorldSim {
     }
     const nx = vx / Math.max(1, len);
     const ny = vy / Math.max(1, len);
-    const speed = run ? RUN_SPEED : WALK_SPEED;
+    if (this.bridge.tired) run = false;
+    const speed = (run ? RUN_SPEED : WALK_SPEED) * (this.bridge.tired ? TIRED_PACE : 1);
     const spot = resolveCircle(
       p.x + nx * speed * dt,
       p.y + ny * speed * dt,
@@ -417,6 +465,7 @@ export class WorldSim {
       if (this.tapStuck > 0.5) this.stopTap();
     }
     if (p.speed > 30) {
+      this.effort += dt * (run ? 1 : WALK_EFFORT);
       this.stepTimer += dt * (run ? 1.5 : 1);
       if (this.stepTimer > 0.34) {
         this.stepTimer = 0;
@@ -493,7 +542,12 @@ export class WorldSim {
     npc.mood = null;
 
     const near = noticesPlayer(Math.hypot(this.player.x - npc.x, this.player.y - npc.y));
-    const { patrol } = npc.spawn;
+    const { patrol, roams } = npc.spawn;
+    if (npc.absent) return;
+    if (roams) {
+      this.updateRoamer(npc, dt);
+      return;
+    }
     if (near && (!patrol || npc.waitTimer > 0)) {
       npc.heading = turnToward(
         npc.heading,
@@ -516,6 +570,33 @@ export class WorldSim {
     if (this.walkTo(npc, { x: wp.x * TILE_SIZE, y: wp.y * TILE_SIZE }, 62, dt)) {
       npc.patrolIndex = (npc.patrolIndex + 1) % patrol.length;
       npc.waitTimer = 1 + Math.random() * 2.5;
+    }
+  }
+
+  /** Drift about, and stop for a chat when the player stands close. */
+  private updateRoamer(npc: SimNpc, dt: number) {
+    const kind = npc.spawn.roams!;
+    const person = kind === 'siswa' || kind === 'warga';
+    const d = Math.hypot(this.player.x - npc.x, this.player.y - npc.y);
+    if (person && d < 62 && this.player.speed < 40) {
+      npc.heading = turnToward(npc.heading, Math.atan2(this.player.x - npc.x, this.player.y - npc.y), dt * 6);
+      return;
+    }
+    if (npc.waitTimer > 0) {
+      npc.waitTimer -= dt;
+      return;
+    }
+    if (!npc.goal) {
+      const at = nextSpot(kind, this.bridge.timePhase);
+      if (!at) return;
+      npc.path = [];
+      const goal = this.around(at);
+      this.walkTo(npc, goal, 0, 0);
+      return;
+    }
+    if (this.walkTo(npc, npc.goal, person ? 68 : 34, dt)) {
+      npc.goal = null;
+      npc.waitTimer = 2 + Math.random() * 7;
     }
   }
 
@@ -581,6 +662,9 @@ export class WorldSim {
   private updateNearest() {
     let best: InteractableInfo | null = null;
     let bestDist = REACH;
+    // A passer-by never takes the prompt away from a counter or a shelf
+    let passer: InteractableInfo | null = null;
+    let passerDist = 52;
     for (const s of this.livingStations()) {
       const d = Math.hypot(s.x - this.player.x, s.y - this.player.y);
       if (this.isPortal(s.id) && d < 26 && this.portalCooldown <= 0) {
@@ -589,11 +673,19 @@ export class WorldSim {
         this.cb.onInteract(s.id);
         return;
       }
+      if (s.id.startsWith('acak_')) {
+        if (d < passerDist && this.canReach(s)) {
+          passerDist = d;
+          passer = s;
+        }
+        continue;
+      }
       if (d < bestDist && this.canReach(s)) {
         bestDist = d;
         best = s;
       }
     }
+    best ??= passer;
     if (best?.id === 'obj_kasir') {
       const front = this.frontCustomer();
       if (front) {

@@ -1,21 +1,9 @@
 import * as THREE from 'three';
 import { UNIFORM_OPTIONS } from '../../data/storyData';
 import { PlayerGender, UniformId } from '../../types/game';
+import { Look } from '../crowd';
+import { NpcSpawn } from '../mapData';
 import { Batch, CONE, CYL, SPHERE, rounded } from './kit';
-
-interface Look {
-  skin: number;
-  hair: number;
-  shirt: number;
-  bottom: number;
-  accent: number;
-  hijab?: number;
-  apron?: number;
-  skirt?: boolean;
-  peci?: boolean;
-  glasses?: boolean;
-  tall?: number;
-}
 
 const APRON = 0x1f4fa3;
 const WHITE = 0xf8fafc;
@@ -120,11 +108,13 @@ export class Figure {
     if (look.apron !== undefined) {
       b.add(rounded(0.4, 0.34, 0.06, 0.03), look.apron, 0, 0.74, 0.16)
         .add(new THREE.CylinderGeometry(0.262, look.skirt ? 0.33 : 0.3, 0.3, 14, 1, false, -1.15, 2.3), look.apron, 0, 0.45, 0.02)
-        .box(look.apron, 0.52, 0.05, 0.36, 0, 0.6, 0)
-        .box(0x7a4a26, 0.045, 0.2, 0.05, -0.14, 0.93, 0.165)
-        .box(0x7a4a26, 0.045, 0.2, 0.05, 0.14, 0.93, 0.165);
+        .box(look.apron, 0.52, 0.05, 0.36, 0, 0.6, 0);
     }
-    b.add(CONE, look.accent, 0, 0.88, 0.185, 0, [0.055, 0.2, 0.03], Math.PI);
+    // A hijab falls over the straps and the tie, so leave them off under one
+    if (look.hijab === undefined) {
+      if (look.apron !== undefined) for (const x of [-0.14, 0.14]) b.box(0x7a4a26, 0.045, 0.2, 0.05, x, 0.93, 0.165);
+      b.add(CONE, look.accent, 0, 0.88, 0.185, 0, [0.055, 0.2, 0.03], Math.PI);
+    }
 
     // Head: large and round, in keeping with the painted mascots
     const hy = 1.24;
@@ -140,10 +130,13 @@ export class Figure {
 
     if (look.hijab !== undefined) {
       const c = look.hijab;
-      b.add(new THREE.SphereGeometry(1, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), c, 0, hy + 0.02, -0.045, 0, [0.31, 0.32, 0.29], -0.38)
-        .add(SPHERE, c, 0, hy - 0.06, -0.1, 0, [0.29, 0.29, 0.235])
-        .add(new THREE.CylinderGeometry(0.19, 0.31, 0.2, 16), c, 0, 0.99, 0)
-        .add(new THREE.TorusGeometry(0.225, 0.055, 8, 20), c, 0, hy - 0.005, 0.105, 0, [0.98, 1.06, 0.8]);
+      // A hood: a ball with a round window cut out in front. Its pole points
+      // backwards, so the rim runs round the face and never crosses it.
+      b.add(new THREE.SphereGeometry(1, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.7), c, 0, hy, -0.035, 0, [0.31, 0.3, 0.325], -Math.PI / 2 - 0.1)
+        .add(new THREE.TorusGeometry(0.234, 0.022, 8, 32), c, 0, hy + 0.012, 0.13, 0, [1, 1.05, 1.5], -0.1)
+        .add(SPHERE, c, 0, hy - 0.26, 0.05, 0, [0.215, 0.1, 0.175])
+        .add(new THREE.CylinderGeometry(0.2, 0.31, 0.22, 18), c, 0, 0.97, 0)
+        .add(SPHERE, c, 0, 0.9, 0.09, 0, [0.2, 0.15, 0.12]);
     } else {
       b.add(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), look.hair, 0, hy + 0.035, -0.03, 0, [0.29, 0.29, 0.275], -0.32)
         .add(SPHERE, look.hair, 0, hy + 0.02, -0.085, 0, [0.272, 0.25, 0.205]);
@@ -194,8 +187,53 @@ export class Figure {
   }
 }
 
-export function makeNpc(id: string): Figure {
-  return new Figure(LOOKS[id] ?? LOOKS.siswa_1);
+/** A hen or a cat, moving with the same calls as a person. */
+export class Critter {
+  readonly group = new THREE.Group();
+  readonly height = 0.6;
+  private readonly body: THREE.Mesh;
+  private readonly head: THREE.Mesh;
+  private readonly hen: boolean;
+  private phase = Math.random() * 6;
+
+  constructor(kind: 'ayam' | 'kucing') {
+    this.hen = kind === 'ayam';
+    const b = new Batch();
+    const h = new Batch();
+    if (this.hen) {
+      const c = [0xb45309, 0xf5f5f4, 0x292524, 0xd97706][Math.floor(Math.random() * 4)];
+      b.add(SPHERE, c, 0, 0.25, 0, 0, [0.12, 0.12, 0.17]).add(SPHERE, c, 0, 0.35, -0.16, 0, [0.04, 0.11, 0.07], -0.5);
+      for (const x of [-0.05, 0.05]) b.add(CYL, 0xf59e0b, x, 0.08, 0.01, 0, [0.013, 0.17, 0.013]);
+      h.add(SPHERE, c, 0, 0, 0, 0, [0.065, 0.075, 0.065]).add(CONE, 0xf59e0b, 0, -0.005, 0.09, 0, [0.022, 0.06, 0.022], Math.PI / 2)
+        .add(SPHERE, 0xdc2626, 0, 0.08, 0, 0, [0.014, 0.034, 0.045]);
+      for (const x of [-0.05, 0.05]) h.add(SPHERE, 0x111111, x, 0.015, 0.035, 0, 0.012);
+    } else {
+      const c = [0xf59e0b, 0x52525b, 0xf5f5f4][Math.floor(Math.random() * 3)];
+      b.add(SPHERE, c, 0, 0.23, 0, 0, [0.1, 0.1, 0.22]).add(CYL, c, 0, 0.38, -0.24, 0, [0.024, 0.3, 0.024], -0.35);
+      for (const x of [-0.06, 0.06]) for (const z of [-0.13, 0.13]) b.add(CYL, c, x, 0.08, z, 0, [0.026, 0.17, 0.026]);
+      h.add(SPHERE, c, 0, 0, 0, 0, 0.095);
+      for (const x of [-0.055, 0.055]) h.add(CONE, c, x, 0.095, 0, 0, [0.03, 0.06, 0.02]).add(SPHERE, 0x14532d, x * 0.7, 0.015, 0.082, 0, 0.015);
+    }
+    this.body = b.mesh();
+    this.head = h.mesh();
+    this.head.position.set(0, this.hen ? 0.42 : 0.33, this.hen ? 0.13 : 0.22);
+    this.group.add(this.body, this.head);
+  }
+
+  celebrate() {}
+
+  animate(dt: number, speed: number) {
+    this.phase += dt * (speed > 5 ? 11 : 2.4);
+    this.body.position.y = speed > 5 ? Math.abs(Math.sin(this.phase)) * 0.025 : 0;
+    // Hens peck when they stop; cats look about
+    this.head.rotation.x = this.hen && speed <= 5 ? Math.max(0, Math.sin(this.phase)) * 1.1 : 0;
+    this.head.rotation.y = this.hen ? 0 : Math.sin(this.phase * 0.4) * 0.6;
+  }
+}
+
+export function makeNpc(spawn: NpcSpawn): Figure | Critter {
+  if (spawn.roams === 'ayam' || spawn.roams === 'kucing') return new Critter(spawn.roams);
+  return new Figure(spawn.look ?? LOOKS[spawn.id] ?? LOOKS.siswa_1);
 }
 
 export function makePlayer(uniform: UniformId, gender: PlayerGender): Figure {

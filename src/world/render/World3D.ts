@@ -6,7 +6,7 @@ import { TILE_SIZE } from '../mapData';
 import { Point } from '../navGrid';
 import { QueueMood, WorldBridge, WorldCallbacks, WorldSim } from '../simulation';
 import { BuiltWorld, buildWorld } from './buildWorld';
-import { Figure, makeNpc, makePlayer } from './characters';
+import { Critter, Figure, makeNpc, makePlayer } from './characters';
 import { Batch, CONE, CYL, SPHERE, colorMat, disposeSprite, disposeTree, labelSprite, rounded } from './kit';
 
 interface Mood {
@@ -36,7 +36,7 @@ const MOOD_TEXT: Record<QueueMood, string> = { happy: '😊', waiting: '⏳', im
 
 interface Actor {
   id: string;
-  figure: Figure;
+  figure: Figure | Critter;
   label: THREE.Sprite;
   moods: Record<QueueMood, THREE.Sprite> | null;
 }
@@ -315,7 +315,7 @@ export class World3D {
         hit = { x: p.x, y: p.y };
       }
     };
-    for (const n of this.sim.npcs) if (n.spawn.interactId || n.atCounter) consider(n, 0.9);
+    for (const n of this.sim.npcs) if (!n.absent && (n.spawn.interactId || n.atCounter)) consider(n, 0.9);
     for (const s of this.sim.map.stations) consider({ x: s.x * TILE_SIZE, y: s.y * TILE_SIZE }, 0.8);
     if (!hit) {
       const ray = new THREE.Raycaster();
@@ -364,7 +364,7 @@ export class World3D {
     this.scene.add(this.world.root);
     this.walls = collectSolids(sim.map).filter((s) => s.wall && s.height > 2);
     this.actors = sim.npcs.map((n) => {
-      const figure = makeNpc(n.spawn.id);
+      const figure = makeNpc(n.spawn);
       const label = labelSprite(n.spawn.name);
       this.scene.add(figure.group, label);
       let moods: Actor['moods'] = null;
@@ -512,7 +512,7 @@ export class World3D {
       const far = Math.hypot(x - px, z - pz);
       const g = a.figure.group;
       g.visible = far < 34 && !n.absent;
-      a.label.visible = far < 8.5 && !n.absent;
+      a.label.visible = far < 8.5 && !n.absent && n.spawn.name !== '';
       if (g.visible) {
         g.position.set(x, 0, z);
         g.rotation.y = n.heading;

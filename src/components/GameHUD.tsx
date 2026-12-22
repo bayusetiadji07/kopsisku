@@ -1,24 +1,14 @@
-import {
-  BookOpen,
-  HeartPulse,
-  Gamepad2,
-  Maximize2,
-  Menu,
-  Minimize2,
-  Package,
-  Store,
-  Star,
-  Timer,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { ReactNode } from 'react';
+import { BookOpen, HeartPulse, LucideIcon, Menu, Package, Star, Store, Wallet } from 'lucide-react';
 import {
   ChapterNumber,
+  PlayerProfile,
   QuestStep,
   ResolvedDevice,
   ShelfStock,
   TimePhase,
 } from '../types/game';
+import { Diri, NEEDS } from '../utils/needs';
 import { formatRupiah } from '../utils/storage';
 import {
   SHELF_LABELS,
@@ -26,8 +16,14 @@ import {
   satisfactionMultiplier,
   stockPercent,
 } from '../utils/shopStock';
+import { MiniMap, SimRef } from './MiniMap';
+import { StudentFacePortrait } from './TitleArtwork';
+import { LOW, NEED_ICON, needColor } from './needIcons';
 
 interface GameHUDProps {
+  profile: PlayerProfile;
+  diri: Diri;
+  simRef: SimRef;
   day: number;
   timeMinutes: number;
   timePhase: TimePhase;
@@ -43,20 +39,14 @@ interface GameHUDProps {
   guideLabel: string | null;
   activeStep: QuestStep | null;
   storyCompleted: boolean;
-  soundEnabled: boolean;
-  showTouchControls: boolean;
-  queueTimerEnabled: boolean;
   displayDevice: ResolvedDevice;
   isCompactHeight: boolean;
-  isFullscreen: boolean;
+  onOpenDiri: () => void;
+  onOpenMap: () => void;
   onOpenQuestLog: () => void;
   onOpenJournal: () => void;
   onOpenUpgradeShop: () => void;
   onOpenMenu: () => void;
-  onToggleSound: () => void;
-  onToggleTouchControls: () => void;
-  onToggleQueueTimer: () => void;
-  onToggleFullscreen: () => void;
 }
 
 function formatClock(totalMinutes: number): string {
@@ -68,13 +58,72 @@ function formatClock(totalMinutes: number): string {
 const PHASE_LABELS: Record<TimePhase, string> = {
   SUBUH: 'Subuh',
   PAGI: 'Pagi',
-  ISTIRAHAT: 'Istirahat · Ramai',
+  ISTIRAHAT: 'Istirahat',
   SIANG: 'Siang',
   PULANG: 'Sore',
   MALAM: 'Malam',
 };
 
+/** A ring that empties round its icon: five of them fit where one bar would. */
+function NeedRing({ id, label, value, size }: { id: (typeof NEEDS)[number]['id']; label: string; value: number; size: number }) {
+  const Icon = NEED_ICON[id];
+  const color = needColor(id, value);
+  const v = Math.round(value);
+  const r = size / 2 - 2.5;
+  const around = 2 * Math.PI * r;
+  return (
+    <span className={`relative inline-flex items-center justify-center ${v < LOW ? 'motion-safe:animate-pulse' : ''}`} style={{ width: size, height: size }} title={`${label} ${v}`}>
+      <svg width={size} height={size} className="absolute inset-0 -rotate-90" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#EADBC0" strokeWidth="4" />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round" strokeDasharray={`${(around * v) / 100} ${around}`} />
+      </svg>
+      <Icon style={{ color, width: size * 0.44, height: size * 0.44 }} aria-hidden="true" />
+      <span className="sr-only">{label} {v} persen</span>
+    </span>
+  );
+}
+
+function HudButton({ icon: Icon, label, badge, tint, wide, big, onClick, aria }: {
+  icon: LucideIcon;
+  label: string;
+  badge?: string;
+  tint: string;
+  wide: boolean;
+  big: boolean;
+  onClick: () => void;
+  aria?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      aria-label={aria ?? label}
+      className={`relative rounded-xl bg-[#FFFBF2]/95 hover:bg-[#FEF3C7] border border-[#3E2723] text-[#2C1E18] font-bold flex items-center shadow-sm transition-colors cursor-pointer ${
+        big ? 'min-h-[52px] text-base' : 'min-h-[44px] text-sm'
+      } ${wide ? 'w-full px-3 gap-2.5' : 'min-w-[44px] justify-center'}`}
+    >
+      <Icon className={`${big ? 'w-6 h-6' : 'w-5 h-5'} shrink-0`} style={{ color: tint }} />
+      {wide && <span className="flex-1 text-left">{label}</span>}
+      {badge && (
+        <span className={wide ? 'font-mono-num text-xs text-[#5D473A]' : 'absolute -top-1.5 -right-1.5 px-1 rounded-full bg-[#0F766E] text-white font-mono-num text-[11px] leading-[18px]'}>
+          {badge}
+        </span>
+      )}
+    </button>
+  );
+}
+
+const Fact = ({ children, color, title }: { children: ReactNode; color: string; title?: string }) => (
+  <span className="inline-flex items-center gap-1 whitespace-nowrap font-mono-num font-bold" style={{ color }} title={title}>
+    {children}
+  </span>
+);
+
 export function GameHUD({
+  profile,
+  diri,
+  simRef,
   day,
   timeMinutes,
   timePhase,
@@ -89,285 +138,124 @@ export function GameHUD({
   guideLabel,
   activeStep,
   storyCompleted,
-  soundEnabled,
-  showTouchControls,
-  queueTimerEnabled,
   displayDevice,
   isCompactHeight,
-  isFullscreen,
+  onOpenDiri,
+  onOpenMap,
   onOpenQuestLog,
   onOpenJournal,
   onOpenUpgradeShop,
   onOpenMenu,
-  onToggleSound,
-  onToggleTouchControls,
-  onToggleQueueTimer,
-  onToggleFullscreen,
 }: GameHUDProps) {
   const isIfp = displayDevice === 'ifp';
-  const isMobile = displayDevice === 'mobile';
+  const small = displayDevice === 'mobile' || isCompactHeight;
+  const wide = !small;
+  const mapWidth = small ? (isCompactHeight ? 88 : 96) : isIfp ? 208 : 168;
 
   // The shelves can now run down, so the player has to be able to see them
   // coming: a resource that only bites after it is gone is a trap.
   const warnShelves = lowShelves(stock, shelfCapacity);
-  const stockLow = warnShelves.length > 0;
   const stockEmpty = warnShelves.some((key) => stock[key] <= 0);
-  const stockWarnLabel = warnShelves
-    .map((key) => SHELF_LABELS[key])
-    .join(', ');
+  const stockNames = warnShelves.map((key) => SHELF_LABELS[key]).join(', ');
+  const stockColor = stockEmpty ? '#B91C1C' : warnShelves.length ? '#C2410C' : '#4D7C0F';
+  const stockTitle = stockEmpty
+    ? `Rak kosong: ${stockNames}. Pembeli pulang dengan tangan kosong. Belanja ke Pak Darto!`
+    : warnShelves.length
+      ? `Stok menipis: ${stockNames}. Saatnya belanja ke Pak Darto.`
+      : 'Stok rak koperasi';
 
-  const btnSizeClass = isIfp
-    ? 'min-h-[50px] min-w-[50px]'
-    : 'min-h-[44px] min-w-[44px]';
+  const buttons = (
+    <>
+      <HudButton icon={BookOpen} label="Misi" tint="#B45309" wide={wide} big={isIfp} onClick={onOpenQuestLog} aria="Buku misi dan rekap" />
+      <HudButton icon={HeartPulse} label="Kebiasaan" badge={`${habitsDone}/7`} tint="#0F766E" wide={wide} big={isIfp} onClick={onOpenJournal} aria={`Jurnal 7 Kebiasaan, ${habitsDone} dari 7 selesai`} />
+      <HudButton icon={Store} label="Kembangkan" tint="#1D4ED8" wide={wide} big={isIfp} onClick={onOpenUpgradeShop} aria="Kembangkan koperasi" />
+      <HudButton icon={Menu} label="Menu" tint="#5D473A" wide={wide} big={isIfp} onClick={onOpenMenu} />
+    </>
+  );
 
   return (
-    <header
-      className={`pointer-events-none absolute top-0 left-0 right-0 z-20 safe-pt safe-px flex flex-col ${
-        isCompactHeight ? 'gap-1' : 'gap-2'
-      }`}
-    >
-      <div className="flex items-start justify-between gap-2">
-        {/* Left: Cash, Satisfaction Star, Numeracy Points, Chapter, Clock */}
+    <header className="pointer-events-none absolute inset-x-0 top-0 z-20 safe-pt safe-px flex items-start justify-between gap-2">
+      <div className={`min-w-0 flex flex-col items-start ${small ? 'gap-1.5' : 'gap-2'}`}>
+        {/* Diri sendiri: kondisi dan dompet */}
+        <button
+          type="button"
+          onClick={onOpenDiri}
+          title="Kondisi dan uang saku"
+          aria-label={`Kondisi dan uang saku. Dompet ${formatRupiah(diri.dompet)}`}
+          className={`pointer-events-auto flex items-center rounded-2xl bg-[#FFFBF2]/95 hover:bg-[#FFFBF2] border border-[#3E2723] shadow-md text-left text-[#2C1E18] cursor-pointer ${small ? 'gap-2 p-1.5 pr-2.5' : 'gap-3 p-2 pr-4'}`}
+        >
+          <StudentFacePortrait uniform={profile.uniform} gender={profile.gender} size={small ? 46 : isIfp ? 76 : 62} />
+          <span className="min-w-0">
+            <span className={`flex items-center justify-between gap-3 ${isIfp ? 'text-lg' : small ? 'text-xs' : 'text-sm'}`}>
+              <span className="font-bold truncate max-w-[9ch] sm:max-w-[14ch]">{profile.name}</span>
+              <span className="relative inline-flex items-center gap-1 font-mono-num font-bold text-[#92400E] whitespace-nowrap">
+                <Wallet className="w-4 h-4" aria-hidden="true" />
+                {formatRupiah(diri.dompet)}
+              </span>
+            </span>
+            <span className={`mt-1 flex ${small ? 'gap-1' : 'gap-1.5'}`}>
+              {NEEDS.map((n) => (
+                <NeedRing key={n.id} id={n.id} label={n.label} value={diri.needs[n.id]} size={small ? 27 : isIfp ? 44 : 34} />
+              ))}
+            </span>
+            {!diri.plan && diri.dompet > 0 && !isCompactHeight && (
+              <span className={`mt-1 block font-semibold text-[#B45309] ${isIfp ? 'text-sm' : 'text-xs'}`}>Uang saku belum dibagi</span>
+            )}
+          </span>
+        </button>
+
+        {/* Koperasi: di tengah atas saat lapang, di bawah kartu saat sempit */}
         <div
-          className={`pointer-events-auto bg-[#FFFBF2]/95 border border-[#3E2723] rounded-xl shadow-sm flex flex-wrap items-center text-[#2C1E18] ${
-            isIfp
-              ? 'px-4 py-2.5 gap-x-3.5 gap-y-1 text-base'
-              : isMobile
-              ? 'px-2.5 py-1.5 gap-x-2 gap-y-0.5 text-xs'
-              : 'px-3 py-2 gap-x-2.5 gap-y-1 text-xs sm:text-sm'
+          className={`pointer-events-auto rounded-xl bg-[#FFFBF2]/95 border border-[#3E2723] shadow-sm flex items-center ${
+            isIfp ? 'px-4 py-2 gap-4 text-base' : small ? 'px-2.5 py-1 gap-2.5 text-xs' : 'px-3 py-1.5 gap-3.5 text-sm'
+          } ${small ? '' : 'xl:absolute xl:left-1/2 xl:-translate-x-1/2'}`}
+        >
+          <Fact color="#0F766E" title="Kas koperasi">Kas {formatRupiah(cash)}</Fact>
+          <Fact color="#B45309" title={`Kepuasan pembeli. Pendapatan dikali ${satisfactionMultiplier(satisfaction).toFixed(2)}`}>
+            <Star className="w-4 h-4 fill-[#F59E0B] text-[#D97706]" aria-hidden="true" />
+            {satisfaction.toFixed(1)}
+          </Fact>
+          <Fact color={stockColor} title={stockTitle}>
+            <Package className="w-4 h-4" aria-hidden="true" />
+            {!small && 'Stok '}{Math.round(stockPercent(stock, shelfCapacity))}%
+          </Fact>
+          {!small && <Fact color="#1E3A8A">{numeracyPoints} Poin</Fact>}
+        </div>
+
+        {/* Tujuan sekarang */}
+        <button
+          type="button"
+          onClick={onOpenQuestLog}
+          className={`pointer-events-auto min-w-0 rounded-xl bg-[#2C1E18]/90 hover:bg-[#2C1E18] text-[#FFFBF2] text-left shadow-sm transition-colors cursor-pointer ${
+            isIfp ? 'max-w-md px-4 py-2.5' : small ? 'max-w-[15.5rem] px-3 py-1.5' : 'max-w-xs px-3.5 py-2'
           }`}
         >
-          <span className="font-mono-num font-bold text-[#0F766E] whitespace-nowrap">
-            Kas {formatRupiah(cash)}
+          <span className={`block font-semibold text-amber-300 leading-tight ${isIfp ? 'text-sm' : 'text-xs'}`}>
+            {storyCompleted ? 'Tamat · mode bebas' : `Bab ${chapter}`}
           </span>
-          <span className="text-[#8C715D]" aria-hidden="true">
-            ·
-          </span>
-          <span
-            className="font-mono-num font-bold text-[#B45309] inline-flex items-center gap-1 whitespace-nowrap"
-            title={`Bintang Kepuasan Siswa - pembeli yang puas belanja lebih banyak (pendapatan x${satisfactionMultiplier(satisfaction).toFixed(2)})`}
-          >
-            <Star
-              className={`${
-                isIfp ? 'w-4 h-4' : 'w-3.5 h-3.5'
-              } fill-[#F59E0B] text-[#D97706]`}
-            />
-            <span>{satisfaction.toFixed(1)}</span>
-          </span>
-          <span className="text-[#8C715D]" aria-hidden="true">
-            ·
-          </span>
-          <span className="font-mono-num font-bold text-[#1E3A8A] whitespace-nowrap">
-            {numeracyPoints} Poin
-          </span>
-          <span className="text-[#8C715D]" aria-hidden="true">
-            ·
-          </span>
-          <span
-            className={`font-mono-num font-bold inline-flex items-center gap-1 whitespace-nowrap ${
-              stockEmpty
-                ? 'text-[#B91C1C]'
-                : stockLow
-                ? 'text-[#C2410C]'
-                : 'text-[#4D7C0F]'
-            }`}
-            title={
-              stockEmpty
-                ? `Rak kosong: ${stockWarnLabel}. Pembeli pulang dengan tangan kosong -- belanja ke Pak Darto!`
-                : stockLow
-                ? `Stok menipis: ${stockWarnLabel}. Saatnya belanja ke Pak Darto.`
-                : 'Stok rak koperasi'
-            }
-          >
-            <Package
-              className={`${isIfp ? 'w-4 h-4' : 'w-3.5 h-3.5'} shrink-0`}
-            />
-            <span>Stok {Math.round(stockPercent(stock, shelfCapacity))}%</span>
-          </span>
-          <span className="text-[#8C715D]" aria-hidden="true">
-            ·
-          </span>
-          <span className="font-semibold text-[#2C1E18] whitespace-nowrap">
-            {storyCompleted ? 'Tamat' : `Bab ${chapter}`}
-          </span>
-          {!isMobile && (
-            <>
-              <span
-                className="hidden md:inline text-[#8C715D]"
-                aria-hidden="true"
-              >
-                ·
-              </span>
-              <span className="hidden md:inline font-mono-num text-[#5D473A] whitespace-nowrap">
-                {formatClock(timeMinutes)} · H{day} ({PHASE_LABELS[timePhase]}) ·{' '}
-                {place}
-              </span>
-            </>
+          {guideLabel ? (
+            <span className={`block font-semibold leading-snug text-[#A7F3D0] ${isIfp ? 'text-base' : small ? 'text-xs' : 'text-sm'}`}>Menuju {guideLabel}</span>
+          ) : (
+            <span className={`font-semibold leading-snug ${isIfp ? 'block text-base' : small ? `text-xs ${isCompactHeight ? 'line-clamp-1' : 'line-clamp-2'}` : 'block text-sm'}`}>
+              {storyCompleted ? 'Terus kembangkan koperasi dan jaga kebiasaan baikmu.' : activeStep?.objective}
+            </span>
           )}
-        </div>
-
-        {/* Right: Quick Action Controls */}
-        <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenUpgradeShop}
-            className={`${btnSizeClass} px-3 py-2 rounded-xl bg-[#FFFBF2]/95 hover:bg-[#CCFBF1] border border-[#3E2723] text-[#2C1E18] ${
-              isIfp ? 'text-sm sm:text-base px-4' : 'text-xs sm:text-sm'
-            } font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0`}
-            title="Pengembangan Koperasi"
-          >
-            <Store className={`${isIfp ? 'w-5 h-5' : 'w-4 h-4'} text-[#0F766E]`} />
-            {!isMobile && (
-              <span className="hidden sm:inline">Kembangkan</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenQuestLog}
-            className={`${btnSizeClass} px-3 py-2 rounded-xl bg-[#FFFBF2]/95 hover:bg-[#FEF3C7] border border-[#3E2723] text-[#2C1E18] ${
-              isIfp ? 'text-sm sm:text-base px-4' : 'text-xs sm:text-sm'
-            } font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0`}
-            title="Buku Misi & Rekap Numerasi"
-          >
-            <BookOpen className={`${isIfp ? 'w-5 h-5' : 'w-4 h-4'} text-[#D97706]`} />
-            {!isMobile && (
-              <span className="hidden sm:inline">Misi & Rekap</span>
-            )}
-          </button>
-
-          {!isMobile && (
-            <>
-              <button
-                type="button"
-                onClick={onToggleQueueTimer}
-                className={`${btnSizeClass} px-2.5 py-2 rounded-xl border border-[#3E2723] ${
-                  isIfp ? 'text-sm px-3.5' : 'text-xs'
-                } font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  queueTimerEnabled
-                    ? 'bg-[#FFFBF2]/95 text-[#2C1E18] hover:bg-[#F5ECD8]'
-                    : 'bg-[#ECFDF5] text-[#065F46]'
-                }`}
-                title="Matikan/Nyalakan Timer Pertumbuhan Antrean"
-              >
-                <Timer className={isIfp ? 'w-5 h-5' : 'w-4 h-4'} />
-                <span className={isIfp ? 'inline' : 'hidden 2xl:inline'}>
-                  {queueTimerEnabled ? 'Timer Antre: Aktif' : 'Timer Antre: Mati'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleTouchControls}
-                className={`${btnSizeClass} p-2 rounded-xl border border-[#3E2723] flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
-                  showTouchControls
-                    ? 'bg-[#FEF3C7] text-[#B45309]'
-                    : 'bg-[#FFFBF2]/95 text-[#2C1E18] hover:bg-[#F5ECD8]'
-                }`}
-                title="Tampilkan / Sembunyikan Kontrol Sentuh"
-                aria-label="Kontrol Sentuh"
-              >
-                <Gamepad2 className={isIfp ? 'w-5 h-5' : 'w-4 h-4'} />
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleFullscreen}
-                className={`${btnSizeClass} p-2 rounded-xl bg-[#FFFBF2]/95 hover:bg-[#F5ECD8] border border-[#3E2723] text-[#2C1E18] flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer`}
-                title={isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
-                aria-label="Layar Penuh"
-              >
-                {isFullscreen ? (
-                  <Minimize2 className={isIfp ? 'w-5 h-5' : 'w-4 h-4'} />
-                ) : (
-                  <Maximize2 className={isIfp ? 'w-5 h-5' : 'w-4 h-4'} />
-                )}
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={onToggleSound}
-            className={`${btnSizeClass} p-2 rounded-xl bg-[#FFFBF2]/95 hover:bg-[#F5ECD8] border border-[#3E2723] text-[#2C1E18] flex items-center justify-center shadow-sm transition-colors cursor-pointer`}
-            title={soundEnabled ? 'Matikan Suara' : 'Nyalakan Suara'}
-            aria-label="Suara"
-          >
-            {soundEnabled ? (
-              <Volume2 className={isIfp ? 'w-5 h-5' : 'w-4 h-4'} />
-            ) : (
-              <VolumeX
-                className={`${isIfp ? 'w-5 h-5' : 'w-4 h-4'} text-[#8C715D]`}
-              />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenMenu}
-            className={`${btnSizeClass} p-2 rounded-xl bg-[#FFFBF2]/95 hover:bg-[#F5ECD8] border border-[#3E2723] text-[#2C1E18] flex items-center justify-center shadow-sm transition-colors cursor-pointer`}
-            title="Menu Permainan"
-            aria-label="Menu"
-          >
-            <Menu className={isIfp ? 'w-5 h-5' : 'w-4 h-4'} />
-          </button>
-        </div>
+        </button>
       </div>
 
-      {/* Active Quest Objective Strip, and the day's habits */}
-      <div className="flex items-stretch gap-2 self-start max-w-full">
-      <button
-        type="button"
-        onClick={onOpenQuestLog}
-        className={`pointer-events-auto min-w-0 bg-[#2C1E18]/92 hover:bg-[#2C1E18] text-[#FFFBF2] border border-[#5D473A] rounded-xl text-left shadow-sm transition-colors cursor-pointer ${
-          isIfp
-            ? 'max-w-xl px-4 py-2.5'
-            : isCompactHeight
-            ? 'max-w-sm px-3 py-1.5'
-            : 'max-w-md px-3.5 py-2'
-        }`}
-      >
-        <p
-          className={`font-medium text-amber-300 leading-tight ${
-            isIfp ? 'text-xs sm:text-sm' : 'text-[11px]'
-          }`}
-        >
-          {storyCompleted
-            ? 'Semua Bab Selesai · Mode Bebas'
-            : activeStep?.chapterTitle ?? 'Misi Aktif'}
-          <span className={isMobile ? 'inline' : 'md:hidden'}>
-            {' '}
-            · {formatClock(timeMinutes)} ({PHASE_LABELS[timePhase]}) · {place}
-          </span>
-        </p>
-        {!isCompactHeight && (
-          <p
-            className={`font-semibold text-[#FFFBF2] leading-snug mt-0.5 ${
-              isIfp ? 'text-sm sm:text-base' : 'text-xs sm:text-sm'
-            }`}
-          >
-            {storyCompleted
-              ? 'Koperasi Juara telah terselamatkan! Terus berlatih atau unduh rekap CSV.'
-              : activeStep?.objective}
+      {/* Kanan: peta, jam, dan tombol */}
+      <div className={`pointer-events-auto shrink-0 flex ${isCompactHeight ? 'flex-row-reverse items-start gap-2' : 'flex-col items-end gap-2'}`}>
+        <div style={{ width: mapWidth }}>
+          <MiniMap simRef={simRef} size={mapWidth} onOpen={onOpenMap} />
+          <p className={`mt-1 rounded-lg bg-[#2C1E18]/90 text-[#FFFBF2] text-center font-semibold leading-tight ${isIfp ? 'py-1.5 text-base' : small ? 'py-1 text-[11px]' : 'py-1.5 text-sm'}`}>
+            <span className="font-mono-num text-amber-300">{formatClock(timeMinutes)}</span> {PHASE_LABELS[timePhase]}
+            <span className={small ? 'block' : ''}>{small ? '' : ' · '}Hari {day}</span>
+            {!small && <span className="block text-xs font-medium">{place}</span>}
           </p>
-        )}
-        {guideLabel && (
-          <p className={`font-semibold text-[#A7F3D0] leading-snug mt-0.5 ${isIfp ? 'text-sm' : 'text-xs'}`}>
-            Panah menuju: {guideLabel}
-          </p>
-        )}
-      </button>
-      <button
-        type="button"
-        onClick={onOpenJournal}
-        title="Jurnal 7 Kebiasaan"
-        aria-label={`Jurnal 7 Kebiasaan, ${habitsDone} dari 7 selesai`}
-        className={`pointer-events-auto shrink-0 ${btnSizeClass} px-3 rounded-xl bg-[#FFFBF2]/95 hover:bg-[#D1FAE5] border border-[#3E2723] text-[#2C1E18] font-bold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer ${isIfp ? 'text-base' : 'text-xs sm:text-sm'}`}
-      >
-        <HeartPulse className={`${isIfp ? 'w-5 h-5' : 'w-4 h-4'} text-[#0F766E]`} />
-        {!isMobile && <span>Kebiasaan</span>}
-        <span className="font-mono-num">{habitsDone}/7</span>
-      </button>
+        </div>
+        <div className={isCompactHeight ? 'flex gap-1.5' : 'flex flex-col gap-1.5'} style={wide ? { width: mapWidth } : undefined}>
+          {buttons}
+        </div>
       </div>
     </header>
   );

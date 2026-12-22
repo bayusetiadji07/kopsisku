@@ -178,7 +178,7 @@ export function KoperasiJuaraLogo({ compact = false }: { compact?: boolean }) {
           <path d="M2 12 C2 5 8 2 14 3 C13 9 9 13 2 12 Z" fill="#4ADE80" stroke="#14532D" strokeWidth="1.4" />
         </svg>
         <span className="text-[11px] sm:text-xs font-bold text-[#FEF3C7] tracking-wide whitespace-nowrap">
-          Simulasi Numerasi &amp; Koperasi SMP
+          Kopsis SMPN 3 Besuki
         </span>
         <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0 -scale-x-100">
           <path d="M2 12 C2 5 8 2 14 3 C13 9 9 13 2 12 Z" fill="#4ADE80" stroke="#14532D" strokeWidth="1.4" />

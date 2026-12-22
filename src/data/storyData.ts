@@ -471,7 +471,7 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
         {
           speakerId: 'siswa',
           speakerName: 'Pembeli Antrean',
-          speakerRole: 'Siswa SMP Harapan',
+          speakerRole: 'Siswa SMPN 3 Besuki',
           expression: 'normal',
           text: 'Permisi Kak pengurus! Ini daftar belanjaanku, tolong hitung total dan kembaliannya ya.',
         },
@@ -715,7 +715,7 @@ export function getChapterCutscene(
         chapter: 1,
         kind: 'start',
         title: 'Bab 1 · Rak yang Kosong',
-        subtitle: 'Pagi Pertama di SMP Harapan Nusantara',
+        subtitle: 'Pagi Pertama di SMPN 3 Besuki',
         narration: `Kas koperasi menipis dan rak hampir kosong. Sebagai pengurus baru, ${p} harus mengenal kondisi koperasi dan belanja stok pertama di Toko Grosir Pak Darto.`,
         speakerId: 'bu_rahma',
         expression: 'normal',

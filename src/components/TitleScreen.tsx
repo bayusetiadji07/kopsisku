@@ -248,7 +248,7 @@ export function TitleScreen({
           </li>
           <li className="flex items-center gap-2">
             <Keyboard className="w-[18px] h-[18px] text-amber-300 shrink-0" aria-hidden="true" />
-            <span className="leading-snug">E / Spasi : Interaksi / Aksi</span>
+            <span className="leading-snug">E / Spasi : Aksi, M : Peta, T : Uang saku</span>
           </li>
         </ul>
       </div>
@@ -496,7 +496,7 @@ export function TitleScreen({
                           {
                             id: 'female' as const,
                             label: 'Perempuan',
-                            subtitle: 'Rambut sebahu & rok lipit',
+                            subtitle: 'Berjilbab & rok panjang',
                           },
                           {
                             id: 'male' as const,
