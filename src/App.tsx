@@ -24,7 +24,13 @@ import {
   reconcileStoryStep,
   STORY_STEPS,
 } from './data/storyData';
-import { SCHOOL_RETURN, TILE_SIZE, WHOLESALE_MAP } from './world/mapData';
+import {
+  HOME_WAKE,
+  SCHOOL_RETURN,
+  TILE_SIZE,
+  WHOLESALE_MAP,
+  placeName,
+} from './world/mapData';
 import { WorldBridge } from './world/simulation';
 import {
   ChallengeOutcomeMeta,
@@ -35,6 +41,7 @@ import { DialogBox } from './components/DialogBox';
 import { StepChallengePanel } from './components/StepChallengePanel';
 import { EndingScreenModal } from './components/EndingScreenModal';
 import { GameHUD } from './components/GameHUD';
+import { HabitJournalModal, NightModal } from './components/HabitJournalModal';
 import { PauseMenuModal } from './components/PauseMenuModal';
 import { QuestLogModal } from './components/QuestLogModal';
 import { UpgradeShopModal } from './components/UpgradeShopModal';
@@ -47,6 +54,7 @@ import {
   DisplayPreference,
   GameSaveState,
   GradeLevel,
+  HabitId,
   InteractableInfo,
   InteractableType,
   PlayerGender,
@@ -84,6 +92,37 @@ import {
   generateStrategiHarga,
 } from './utils/shopChallenges';
 import {
+  DAY_ENDS,
+  SCHOOL_ENDS,
+  SCHOOL_OPENS,
+  SLEEP_BY,
+  WAKE_EARLY,
+  WAKE_LATE,
+  BEDTIME_FROM,
+  atLeast,
+  getTimePhase,
+  jam,
+  nextBreak,
+  spend,
+} from './utils/dayCycle';
+import { generateAmanah } from './utils/habitChallenges';
+import {
+  EMPTY_LOG,
+  HABITS,
+  HABIT_JOBS,
+  HOURS,
+  HabitLog,
+  clearHabitLog,
+  doneOn,
+  healthyDayBonus,
+  isOpen,
+  loadHabitLog,
+  nextHabit,
+  persistHabitLog,
+  recordHabit,
+  recordReading,
+} from './utils/habits';
+import {
   applyCashierSale,
   restockShelves,
   saleEarnings,
@@ -107,13 +146,6 @@ import {
 
 // three.js is most of the download; the title screen should not wait for it
 const GameCanvas3D = lazy(() => import('./world/GameCanvas3D'));
-
-function getTimePhase(minutes: number): TimePhase {
-  if (minutes < 570) return 'PAGI';
-  if (minutes < 630) return 'ISTIRAHAT';
-  if (minutes < 810) return 'SIANG';
-  return 'PULANG';
-}
 
 /** Places that always have a job going, whatever the story is up to. */
 const STATION_JOBS: Partial<
@@ -181,7 +213,7 @@ export default function App() {
   const [nearest, setNearest] = useState<InteractableInfo | null>(null);
   const [dialogLines, setDialogLines] = useState<DialogLine[] | null>(null);
   const [pendingChallengeAfterDialog, setPendingChallengeAfterDialog] =
-    useState<ChallengeData | null>(null);
+    useState<{ data: ChallengeData; advancesStoryStep: boolean } | null>(null);
   const [pendingAdvanceAfterDialog, setPendingAdvanceAfterDialog] =
     useState(false);
 
@@ -200,6 +232,15 @@ export default function App() {
   } | null>(null);
 
   const [questLogOpen, setQuestLogOpen] = useState(false);
+  const [journalOpen, setJournalOpen] = useState(false);
+  const [bedOpen, setBedOpen] = useState(false);
+  const [habitLog, setHabitLog] = useState<HabitLog>(EMPTY_LOG);
+  /** The player asked to be shown the way to a habit instead of the quest. */
+  const [guide, setGuide] = useState<{ id: InteractableType; label: string } | null>(null);
+  const [warpSeq, setWarpSeq] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  /** The dark between one day and the next. */
+  const [dawn, setDawn] = useState<{ day: number; time: string; text: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const [cashierFeedback, setCashierFeedback] = useState<{
@@ -453,6 +494,35 @@ export default function App() {
     }
   }, [save, authUser, flushCloudSave]);
 
+  // The journal sits beside the save, one for each account on this device
+  const playing = save !== null;
+  useEffect(() => {
+    if (playing) setHabitLog(loadHabitLog(authUser?.uid ?? null));
+  }, [playing, authUser]);
+
+  const updateLog = useCallback(
+    (change: (log: HabitLog) => HabitLog) => {
+      setHabitLog((prev) => {
+        const next = change(prev);
+        if (next !== prev) persistHabitLog(next, authUser?.uid ?? null);
+        return next;
+      });
+    },
+    [authUser]
+  );
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 4200);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!dawn) return;
+    const timer = window.setTimeout(() => setDawn(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [dawn]);
+
   // Sync BGM with screen and current map
   useEffect(() => {
     if (screen === 'PLAYING' && save) {
@@ -513,6 +583,9 @@ export default function App() {
       activeChallenge ||
       priceBoardTransitioning ||
       questLogOpen ||
+      journalOpen ||
+      bedOpen ||
+      dawn ||
       upgradeShopOpen ||
       menuOpen ||
       activeCutscene ||
@@ -526,22 +599,65 @@ export default function App() {
     const timer = window.setInterval(() => {
       setSave((prev) => {
         if (!prev) return prev;
-        let nextMinutes = prev.timeMinutes + 1;
-        let nextDay = prev.day;
-        if (nextMinutes >= 930) {
-          nextMinutes = 435;
-          nextDay += 1;
-        }
-        return {
-          ...prev,
-          timeMinutes: nextMinutes,
-          day: nextDay,
-        };
+        return { ...prev, timeMinutes: Math.min(DAY_ENDS, prev.timeMinutes + 1) };
       });
     }, 1200);
 
     return () => window.clearInterval(timer);
   }, [screen, save !== null, isOverlayPaused]);
+
+  /** End the day in bed, by choice or by nodding off. */
+  const endDay = useCallback(
+    (asleepOnTime: boolean) => {
+      if (!save) return;
+      const { day } = save;
+      const log = asleepOnTime ? recordHabit(habitLog, day, 'tidur_cepat') : habitLog;
+      updateLog(() => log);
+      const done = doneOn(log, day).length;
+      const bonus = healthyDayBonus(done);
+      const wake = asleepOnTime ? WAKE_EARLY : WAKE_LATE;
+      setBedOpen(false);
+      setNearest(null);
+      setGuide(null);
+      setWarpSeq((s) => s + 1);
+      setSave((prev) =>
+        prev
+          ? {
+              ...prev,
+              day: Math.min(3650, prev.day + 1),
+              timeMinutes: wake,
+              currentMap: 'school',
+              playerX: Math.round(HOME_WAKE.x * TILE_SIZE),
+              playerY: Math.round(HOME_WAKE.y * TILE_SIZE),
+              satisfaction: Math.min(5, prev.satisfaction + bonus),
+            }
+          : prev
+      );
+      setDawn({
+        day: day + 1,
+        time: jam(wake),
+        text: asleepOnTime
+          ? bonus
+            ? `Kemarin ${done} dari 7 kebiasaan selesai. Badanmu bugar, kepuasan pembeli naik.`
+            : `Kemarin ${done} dari 7 kebiasaan selesai. Hari baru, kesempatan baru.`
+          : 'Kamu tidur terlalu larut dan bangun kesiangan. Malam ini coba tidur lebih awal.',
+      });
+      soundFX.playNotification();
+    },
+    [save, habitLog, updateLog]
+  );
+
+  useEffect(() => {
+    if (screen === 'PLAYING' && save && save.timeMinutes >= DAY_ENDS && !isOverlayPaused) endDay(false);
+  }, [screen, save, isOverlayPaused, endDay]);
+
+  // School opens at 06.45. Walking in before that means waiting at the gate.
+  const place = save ? placeName(save.currentMap, save.playerX, save.playerY) : '';
+  useEffect(() => {
+    if (place !== 'Sekolah' || !save || save.timeMinutes >= SCHOOL_OPENS) return;
+    setSave((prev) => (prev ? { ...prev, timeMinutes: atLeast(prev.timeMinutes, SCHOOL_OPENS) } : prev));
+    setNotice('Kamu tiba di sekolah. Sekarang pukul 06.45, koperasi siap dibuka.');
+  }, [place, save]);
 
   const handleStartNew = (
     name: string,
@@ -562,18 +678,35 @@ export default function App() {
       lastMajorKeyRef.current = '';
       void flushCloudSave(uid, fresh);
     }
+    clearHabitLog(uid);
+    setHabitLog(EMPTY_LOG);
+    setGuide(null);
     setEndingModalOpen(false);
     setScreen('PLAYING');
 
-    // Play Bab 1 start cutscene, followed by Bu Rahma's welcome dialog
+    // Play Bab 1 start cutscene, followed by the first morning at home
     setCutsceneQueue([getChapterCutscene(1, 'start', fresh.profile.name)]);
     setPendingWelcomeDialog([
       {
-        speakerId: 'bu_rahma',
-        speakerName: 'Bu Rahma',
-        speakerRole: 'Guru Pembina Koperasi',
+        speakerId: 'ibu',
+        speakerName: 'Ibu',
+        speakerRole: 'Di rumah',
         expression: 'happy',
-        text: `Selamat datang di SMP Harapan Nusantara, ${fresh.profile.name} (Level Kelas ${gradeLevel})! Temui Ibu di depan Koperasi Sekolah sebelah utara lapangan ya.`,
+        text: `Selamat pagi, ${fresh.profile.name}! Hebat, kamu sudah bangun. Hari ini hari pertamamu menjadi pengurus koperasi sekolah, ya.`,
+      },
+      {
+        speakerId: 'ibu',
+        speakerName: 'Ibu',
+        speakerRole: 'Di rumah',
+        expression: 'normal',
+        text: 'Susun dulu jadwal pagimu di dekat jam weker, lalu beribadah dan sarapan. Setelah itu ikuti panah kuning ke sekolah. Bu Rahma menunggu di depan koperasi.',
+      },
+      {
+        speakerId: 'ibu',
+        speakerName: 'Ibu',
+        speakerRole: 'Di rumah',
+        expression: 'happy',
+        text: 'Kebiasaan baikmu tercatat di tombol Kebiasaan. Dari sana kamu juga bisa minta ditunjukkan jalannya.',
       },
     ]);
   };
@@ -608,11 +741,11 @@ export default function App() {
     const nextStep = STORY_STEPS[nextIndex];
     let nextTime = save.timeMinutes;
     if (nextStep.id === 'b3_talk_rahma') {
-      nextTime = 575; // 09:35 (Istirahat)
+      nextTime = nextBreak(save.timeMinutes);
     } else if (nextStep.id === 'b4_sari_panic') {
-      nextTime = 665; // 11:05 (Siang)
+      nextTime = atLeast(save.timeMinutes, 665);
     } else if (nextStep.id === 'b6_rahma_final') {
-      nextTime = 825; // 13:45 (Pulang / Pentas Seni)
+      nextTime = atLeast(save.timeMinutes, 825);
     }
 
     setSave((prev) =>
@@ -665,6 +798,21 @@ export default function App() {
     });
   }, [save]);
 
+  const markHabit = useCallback(
+    (id: HabitId, minutes: number) => {
+      if (!save) return;
+      const first = !doneOn(habitLog, save.day).includes(id);
+      updateLog((log) => recordHabit(log, save.day, id));
+      setSave((prev) => (prev ? { ...prev, timeMinutes: spend(prev.timeMinutes, minutes) } : prev));
+      if (first) {
+        const label = HABITS.find((h) => h.id === id)!.label;
+        setGuide((g) => (g?.label === label ? null : g));
+        setNotice(`${label} tercatat di jurnal (${doneOn(habitLog, save.day).length + 1}/7).`);
+      }
+    },
+    [save, habitLog, updateLog]
+  );
+
   const handleInteract = useCallback(
     (id: InteractableType) => {
       if (!save || isOverlayPaused) return;
@@ -706,6 +854,7 @@ export default function App() {
       }
 
       soundFX.playBlip(560, 0.05, 0.04);
+      if (guide?.id === id) setGuide(null);
 
       // 2. Active Story Step Match
       if (activeStep && activeStep.targetId === id) {
@@ -726,7 +875,7 @@ export default function App() {
         setDialogLines(lines);
 
         if (ch) {
-          setPendingChallengeAfterDialog(ch);
+          setPendingChallengeAfterDialog({ data: ch, advancesStoryStep: true });
           setPendingAdvanceAfterDialog(false);
         } else {
           setPendingChallengeAfterDialog(null);
@@ -735,8 +884,76 @@ export default function App() {
         return;
       }
 
-      // 3. Direct Station Challenges
+      // 3. The student's own day
       const grade = save.profile.gradeLevel;
+      const { day, timeMinutes } = save;
+      const home = (text: string): DialogLine => ({
+        speakerId: 'ibu',
+        speakerName: 'Ibu',
+        speakerRole: 'Di rumah',
+        expression: 'normal',
+        text,
+      });
+      if (id === 'obj_kasur') {
+        if (timeMinutes < SCHOOL_ENDS) setDialogLines([home('Masih siang, Nak. Kasurnya nanti malam saja. Ayo beraktivitas dulu.')]);
+        else setBedOpen(true);
+        return;
+      }
+      const hours = HOURS[id];
+      if (hours && !isOpen(id, timeMinutes)) {
+        setDialogLines([
+          { speakerId: hours.who, speakerName: hours.name, speakerRole: `Pukul ${jam(timeMinutes)}`, expression: 'normal', text: hours.closed },
+        ]);
+        return;
+      }
+      if (id === 'obj_ibadah' || id === 'obj_musala') {
+        if (doneOn(habitLog, day).includes('beribadah')) {
+          setDialogLines([
+            {
+              speakerId: 'player',
+              speakerName: save.profile.name,
+              speakerRole: 'Dalam hati',
+              expression: 'happy',
+              text: 'Aku berhenti sejenak, menenangkan diri, dan berdoa.',
+            },
+          ]);
+          return;
+        }
+        // Worship counts in itself; the story after it is an extra
+        markHabit('beribadah', 15);
+        setDialogLines([
+          {
+            speakerId: 'player',
+            speakerName: save.profile.name,
+            speakerRole: 'Dalam hati',
+            expression: 'happy',
+            text: 'Aku beribadah menurut agama dan kepercayaanku. Semoga hari ini aku jujur dan amanah menjaga uang teman-teman di koperasi.',
+          },
+        ]);
+        setPendingAdvanceAfterDialog(false);
+        setPendingChallengeAfterDialog({ data: generateAmanah(grade), advancesStoryStep: false });
+        return;
+      }
+      if (id === 'npc_ibu') {
+        const next = nextHabit(habitLog, day, timeMinutes);
+        setDialogLines([
+          home(
+            next
+              ? `Sudah pukul ${jam(timeMinutes)}. Kamu belum ${next.label.toLowerCase()} hari ini. Tempatnya: ${next.where.charAt(0).toLowerCase()}${next.where.slice(1)}.`
+              : timeMinutes >= BEDTIME_FROM
+              ? 'Kebiasaan hari ini sudah lengkap. Ibu bangga padamu. Selamat beristirahat!'
+              : 'Kebiasaanmu sudah bagus hari ini. Nanti malam jangan tidur terlalu larut, ya.'
+          ),
+        ]);
+        return;
+      }
+      const habitJob = HABIT_JOBS[id];
+      if (habitJob) {
+        openChallenge(habitJob(grade), false);
+        return;
+      }
+
+      // 4. Direct Station Challenges
       if (id === 'obj_kasir') {
         // The prompt names whoever is at the front: "Layani Riko (Puas)"
         const buyer = nearest?.actionLabel.match(/^Layani (.+) \(/)?.[1];
@@ -779,7 +996,7 @@ export default function App() {
         return;
       }
 
-      // 4. Casual NPC Chats with expressions
+      // 5. Casual NPC Chats with expressions
       const hintLine = save.storyCompleted
         ? 'Koperasi kita sudah sehat dan ramai! Kamu bisa melayani antrean atau cek Rekap CSV.'
         : `Jangan lupa tujuan kita sekarang: ${activeStep?.objective ?? ''}`;
@@ -823,6 +1040,9 @@ export default function App() {
       nearest,
       openChallenge,
       advanceStoryStep,
+      guide,
+      habitLog,
+      markHabit,
     ]
   );
 
@@ -831,7 +1051,7 @@ export default function App() {
     if (pendingChallengeAfterDialog) {
       const ch = pendingChallengeAfterDialog;
       setPendingChallengeAfterDialog(null);
-      openChallenge(ch, true);
+      openChallenge(ch.data, ch.advancesStoryStep);
       return;
     }
     if (pendingAdvanceAfterDialog) {
@@ -899,6 +1119,13 @@ export default function App() {
     setActiveChallenge(null);
 
     const pointsEarned = meta?.pointsEarned ?? 100;
+    const { reading } = meta ?? {};
+    if (reading) updateLog((log) => recordReading(log, reading.asked, reading.firstTry));
+    if (data.habit) markHabit(data.habit, data.minutes ?? 0);
+    else if (data.minutes) {
+      const { minutes } = data;
+      setSave((prev) => (prev ? { ...prev, timeMinutes: spend(prev.timeMinutes, minutes) } : prev));
+    }
     const cat = data.category;
 
     // Trigger coin particle burst + coin Web Audio SFX on every solved transaction!
@@ -995,7 +1222,7 @@ export default function App() {
       } else {
         advanceStoryStep();
       }
-    } else if (data.stationKind !== 'event' && Math.random() < 0.25) {
+    } else if (data.stationKind !== 'event' && data.stationKind !== 'kebiasaan' && Math.random() < 0.25) {
       window.setTimeout(() => {
         soundFX.playNotification();
         setActiveChallenge({
@@ -1018,10 +1245,12 @@ export default function App() {
 
   const handleSetTimePhase = (phase: TimePhase) => {
     const mapClock: Record<TimePhase, number> = {
+      SUBUH: 300,
       PAGI: 450,
       ISTIRAHAT: 580,
       SIANG: 690,
       PULANG: 855,
+      MALAM: 1145,
     };
     soundFX.playNotification();
     setSave((prev) =>
@@ -1040,6 +1269,9 @@ export default function App() {
     }
     const uid = authUser?.uid ?? null;
     clearSaveState(uid);
+    clearHabitLog(uid);
+    setHabitLog(EMPTY_LOG);
+    setGuide(null);
     if (uid) {
       void deleteCloudSaveState(uid).catch((err) => {
         console.error('Failed to delete cloud save:', err);
@@ -1072,14 +1304,15 @@ export default function App() {
       stock: save.stock,
       shelfCapacity: shelfCapacity(save.upgrades),
       satisfaction: save.satisfaction,
-      activeTargetId: activeStep?.targetId ?? null,
-      activeTargetMap: activeStep?.targetMap ?? null,
+      activeTargetId: guide?.id ?? activeStep?.targetId ?? null,
+      activeTargetMap: guide ? 'school' : activeStep?.targetMap ?? null,
       paused: isOverlayPaused,
       queueTimerEnabled: save.queueTimerEnabled,
       cashierFeedbackSeq: cashierFeedback.seq,
       cashierFeedbackType: cashierFeedback.type,
       deliveryAnimSeq,
       coinBurstSeq,
+      warpSeq,
     };
   }, [
     save,
@@ -1090,6 +1323,8 @@ export default function App() {
     cashierFeedback,
     deliveryAnimSeq,
     coinBurstSeq,
+    warpSeq,
+    guide,
   ]);
 
   if (screen === 'TITLE' || !save || !bridgeState) {
@@ -1147,7 +1382,9 @@ export default function App() {
         stock={save.stock}
         shelfCapacity={shelfCapacity(save.upgrades)}
         chapter={save.chapter}
-        currentMap={save.currentMap}
+        place={place}
+        habitsDone={doneOn(habitLog, save.day).length}
+        guideLabel={guide?.label ?? null}
         activeStep={activeStep}
         storyCompleted={save.storyCompleted}
         soundEnabled={save.soundEnabled}
@@ -1157,6 +1394,7 @@ export default function App() {
         isCompactHeight={isCompactHeight}
         isFullscreen={isFullscreen}
         onOpenQuestLog={() => setQuestLogOpen(true)}
+        onOpenJournal={() => setJournalOpen(true)}
         onOpenUpgradeShop={() => setUpgradeShopOpen(true)}
         onOpenMenu={() => setMenuOpen(true)}
         onToggleSound={() => {
@@ -1179,6 +1417,53 @@ export default function App() {
         }
         onToggleFullscreen={handleToggleFullscreen}
       />
+
+      {notice && !isOverlayPaused && (
+        <div role="status" className="pointer-events-none fixed inset-x-0 top-36 sm:top-28 z-20 flex justify-center px-4">
+          <p className="max-w-md rounded-xl bg-[#0F766E] text-white text-sm font-bold px-4 py-2.5 shadow-lg text-center">{notice}</p>
+        </div>
+      )}
+
+      {journalOpen && (
+        <HabitJournalModal
+          log={habitLog}
+          day={save.day}
+          timeMinutes={save.timeMinutes}
+          guideId={guide?.id ?? null}
+          displayDevice={displayDevice}
+          onGuide={(h, target) => {
+            setGuide(guide?.id === target ? null : { id: target, label: h.label });
+            setJournalOpen(false);
+          }}
+          onClose={() => setJournalOpen(false)}
+        />
+      )}
+
+      {bedOpen && (
+        <NightModal
+          log={habitLog}
+          day={save.day}
+          timeMinutes={save.timeMinutes}
+          onSleep={() => endDay(save.timeMinutes <= SLEEP_BY)}
+          onRest={() => {
+            setBedOpen(false);
+            setSave((prev) => (prev ? { ...prev, timeMinutes: atLeast(prev.timeMinutes, BEDTIME_FROM) } : prev));
+          }}
+          onClose={() => setBedOpen(false)}
+        />
+      )}
+
+      {dawn && (
+        <button
+          type="button"
+          onClick={() => setDawn(null)}
+          className="fixed inset-0 z-50 bg-[#0E1738] text-[#FFFBF2] flex flex-col items-center justify-center gap-2 px-6 text-center cursor-pointer"
+        >
+          <span className="font-display text-4xl font-bold">Hari ke-{dawn.day}</span>
+          <span className="font-mono-num text-2xl text-amber-300">{dawn.time}</span>
+          <span className="max-w-md text-base">{dawn.text}</span>
+        </button>
+      )}
 
       {/* Desktop / Smartboard Action Prompt */}
       {nearest && !isOverlayPaused && !showTouchControls && (
@@ -1279,6 +1564,7 @@ export default function App() {
         onClose={() => setQuestLogOpen(false)}
         save={save}
         activeStep={activeStep}
+        literasi={habitLog.literasi}
         displayDevice={displayDevice}
       />
 

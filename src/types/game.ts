@@ -23,7 +23,23 @@ export interface UniformOption {
 
 export type MapId = 'school' | 'wholesale';
 
-export type TimePhase = 'PAGI' | 'ISTIRAHAT' | 'SIANG' | 'PULANG';
+export type TimePhase =
+  | 'SUBUH'
+  | 'PAGI'
+  | 'ISTIRAHAT'
+  | 'SIANG'
+  | 'PULANG'
+  | 'MALAM';
+
+/** Tujuh Kebiasaan Anak Indonesia Hebat (Kemendikdasmen). */
+export type HabitId =
+  | 'bangun_pagi'
+  | 'beribadah'
+  | 'berolahraga'
+  | 'makan_sehat'
+  | 'gemar_belajar'
+  | 'bermasyarakat'
+  | 'tidur_cepat';
 
 export type CharacterId =
   | 'player'
@@ -35,7 +51,11 @@ export type CharacterId =
   | 'bu_tini'
   | 'pak_budi'
   | 'bu_ijah'
-  | 'bang_jali';
+  | 'bang_jali'
+  | 'ibu'
+  | 'pak_joko'
+  | 'pak_rt'
+  | 'bu_nila';
 
 export type InteractableType =
   | 'npc_bu_rahma'
@@ -55,6 +75,18 @@ export type InteractableType =
   | 'obj_gudang'
   | 'obj_kebun'
   | 'obj_timbangan'
+  | 'obj_alarm'
+  | 'obj_kasur'
+  | 'obj_meja_belajar'
+  | 'obj_meja_makan'
+  | 'obj_ibadah'
+  | 'obj_musala'
+  | 'npc_ibu'
+  | 'npc_pak_joko'
+  | 'npc_pak_rt'
+  | 'obj_bank_sampah'
+  | 'npc_bu_nila'
+  | 'obj_pojok_baca'
   | 'portal_to_wholesale'
   | 'portal_to_school';
 
@@ -148,6 +180,8 @@ export interface ChallengeStep {
   choices?: { id: string; label: string; detail?: string }[];
   expectedChoiceId?: string;
   drawer?: { value: number; count: number }[];
+  /** A reading step: scored apart from the arithmetic in the journal. */
+  skill?: 'literasi';
   hints: { konsep: string; langkah: string; pembahasan: string };
   /** Shown once solved, and kept on the pupil's worksheet. */
   explanation: string;
@@ -186,6 +220,11 @@ export interface ChallengeData {
   steps?: ChallengeStep[];
   chart?: { title: string; unit: string; bars: { label: string; value: number }[] };
   table?: { head: string[]; rows: string[][] };
+  /** Teks untuk dibaca sebelum menjawab. */
+  passage?: { title: string; byline: string; paragraphs: string[] };
+  /** Kebiasaan yang tercatat bila tugas ini selesai, dan lama tugasnya. */
+  habit?: HabitId;
+  minutes?: number;
   // 3-tier progressive hints from Bu Rahma
   hints: {
     konsep: string;
@@ -198,7 +237,7 @@ export interface ChallengeData {
   satisfactionDeltaCorrect: number;
   satisfactionDeltaWrong: number;
   triggersDeliveryBox?: boolean;
-  stationKind: 'grosir' | 'papan_harga' | 'kasir' | 'audit' | 'shu' | 'event';
+  stationKind: 'grosir' | 'papan_harga' | 'kasir' | 'audit' | 'shu' | 'event' | 'kebiasaan';
 }
 
 export interface CategoryStats {

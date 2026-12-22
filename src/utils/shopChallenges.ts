@@ -11,8 +11,8 @@ import { formatRibuan, formatRupiah as rp } from './storage';
  * only to within 0.01, so nothing here may land on a recurring decimal.
  */
 
-const pick = <T,>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
-const shuffled = <T,>(a: readonly T[]): T[] => {
+export const pick = <T,>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
+export const shuffled = <T,>(a: readonly T[]): T[] => {
   const out = [...a];
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -30,7 +30,7 @@ type Base = Omit<
 > & { explanationCorrect?: string };
 
 /** The single-answer fields mirror the last step, for code that reads those. */
-function stepped(base: Base, steps: ChallengeStep[]): ChallengeData {
+export function stepped(base: Base, steps: ChallengeStep[]): ChallengeData {
   const last = steps[steps.length - 1];
   const numeric = last.inputType === 'percent' || last.inputType === 'number' ? last.inputType : 'currency';
   return {

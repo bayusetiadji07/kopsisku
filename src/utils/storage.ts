@@ -114,7 +114,10 @@ export function parseNumericInput(
   return Number.isFinite(val) ? val : null;
 }
 
-export function downloadRekapCSV(save: GameSaveState): void {
+export function downloadRekapCSV(
+  save: GameSaveState,
+  literasi?: { asked: number; firstTry: number }
+): void {
   const categories: NumeracyCategory[] = [
     'Bilangan',
     'Konversi Satuan',
@@ -183,6 +186,21 @@ export function downloadRekapCSV(save: GameSaveState): void {
     String(save.numeracyPoints),
     today,
   ]);
+
+  // Literasi dihitung per pertanyaan bacaan, jadi tidak ikut dijumlahkan di TOTAL
+  if (literasi && literasi.asked > 0) {
+    rows.push([
+      save.profile.name,
+      `Kelas ${save.profile.gradeLevel}`,
+      levelLabel,
+      'Literasi (pertanyaan bacaan)',
+      String(literasi.firstTry),
+      String(literasi.asked),
+      String(Math.round((literasi.firstTry / literasi.asked) * 100)),
+      '-',
+      today,
+    ]);
+  }
 
   const escapeCsv = (val: string) =>
     `"${val.replace(/"/g, '""')}"`;

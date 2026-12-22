@@ -641,7 +641,7 @@ export function TitleScreen({
                             aria-hidden="true"
                           />
                         </span>
-                        <span>Mulai Bab 1 - Masuk Sekolah</span>
+                        <span>Mulai Hari Pertama</span>
                       </button>
 
                       {existingSave && (

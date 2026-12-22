@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  HeartPulse,
   Gamepad2,
   Maximize2,
   Menu,
@@ -13,7 +14,6 @@ import {
 } from 'lucide-react';
 import {
   ChapterNumber,
-  MapId,
   QuestStep,
   ResolvedDevice,
   ShelfStock,
@@ -37,7 +37,10 @@ interface GameHUDProps {
   stock: ShelfStock;
   shelfCapacity: number;
   chapter: ChapterNumber;
-  currentMap: MapId;
+  place: string;
+  habitsDone: number;
+  /** Where the arrow is leading, when it is not the story. */
+  guideLabel: string | null;
   activeStep: QuestStep | null;
   storyCompleted: boolean;
   soundEnabled: boolean;
@@ -47,6 +50,7 @@ interface GameHUDProps {
   isCompactHeight: boolean;
   isFullscreen: boolean;
   onOpenQuestLog: () => void;
+  onOpenJournal: () => void;
   onOpenUpgradeShop: () => void;
   onOpenMenu: () => void;
   onToggleSound: () => void;
@@ -62,10 +66,12 @@ function formatClock(totalMinutes: number): string {
 }
 
 const PHASE_LABELS: Record<TimePhase, string> = {
+  SUBUH: 'Subuh',
   PAGI: 'Pagi',
   ISTIRAHAT: 'Istirahat · Ramai',
   SIANG: 'Siang',
-  PULANG: 'Pulang',
+  PULANG: 'Sore',
+  MALAM: 'Malam',
 };
 
 export function GameHUD({
@@ -78,7 +84,9 @@ export function GameHUD({
   stock,
   shelfCapacity,
   chapter,
-  currentMap,
+  place,
+  habitsDone,
+  guideLabel,
   activeStep,
   storyCompleted,
   soundEnabled,
@@ -88,6 +96,7 @@ export function GameHUD({
   isCompactHeight,
   isFullscreen,
   onOpenQuestLog,
+  onOpenJournal,
   onOpenUpgradeShop,
   onOpenMenu,
   onToggleSound,
@@ -95,8 +104,6 @@ export function GameHUD({
   onToggleQueueTimer,
   onToggleFullscreen,
 }: GameHUDProps) {
-  const mapLabel =
-    currentMap === 'school' ? 'Sekolah' : 'Toko Pak Darto';
   const isIfp = displayDevice === 'ifp';
   const isMobile = displayDevice === 'mobile';
 
@@ -193,7 +200,7 @@ export function GameHUD({
               </span>
               <span className="hidden md:inline font-mono-num text-[#5D473A] whitespace-nowrap">
                 {formatClock(timeMinutes)} · H{day} ({PHASE_LABELS[timePhase]}) ·{' '}
-                {mapLabel}
+                {place}
               </span>
             </>
           )}
@@ -244,7 +251,7 @@ export function GameHUD({
                 title="Matikan/Nyalakan Timer Pertumbuhan Antrean"
               >
                 <Timer className={isIfp ? 'w-5 h-5' : 'w-4 h-4'} />
-                <span className={isIfp ? 'inline' : 'hidden lg:inline'}>
+                <span className={isIfp ? 'inline' : 'hidden 2xl:inline'}>
                   {queueTimerEnabled ? 'Timer Antre: Aktif' : 'Timer Antre: Mati'}
                 </span>
               </button>
@@ -307,11 +314,12 @@ export function GameHUD({
         </div>
       </div>
 
-      {/* Active Quest Objective Strip */}
+      {/* Active Quest Objective Strip, and the day's habits */}
+      <div className="flex items-stretch gap-2 self-start max-w-full">
       <button
         type="button"
         onClick={onOpenQuestLog}
-        className={`pointer-events-auto self-start bg-[#2C1E18]/92 hover:bg-[#2C1E18] text-[#FFFBF2] border border-[#5D473A] rounded-xl text-left shadow-sm transition-colors cursor-pointer ${
+        className={`pointer-events-auto min-w-0 bg-[#2C1E18]/92 hover:bg-[#2C1E18] text-[#FFFBF2] border border-[#5D473A] rounded-xl text-left shadow-sm transition-colors cursor-pointer ${
           isIfp
             ? 'max-w-xl px-4 py-2.5'
             : isCompactHeight
@@ -329,7 +337,7 @@ export function GameHUD({
             : activeStep?.chapterTitle ?? 'Misi Aktif'}
           <span className={isMobile ? 'inline' : 'md:hidden'}>
             {' '}
-            · {formatClock(timeMinutes)} ({PHASE_LABELS[timePhase]}) · {mapLabel}
+            · {formatClock(timeMinutes)} ({PHASE_LABELS[timePhase]}) · {place}
           </span>
         </p>
         {!isCompactHeight && (
@@ -343,7 +351,24 @@ export function GameHUD({
               : activeStep?.objective}
           </p>
         )}
+        {guideLabel && (
+          <p className={`font-semibold text-[#A7F3D0] leading-snug mt-0.5 ${isIfp ? 'text-sm' : 'text-xs'}`}>
+            Panah menuju: {guideLabel}
+          </p>
+        )}
       </button>
+      <button
+        type="button"
+        onClick={onOpenJournal}
+        title="Jurnal 7 Kebiasaan"
+        aria-label={`Jurnal 7 Kebiasaan, ${habitsDone} dari 7 selesai`}
+        className={`pointer-events-auto shrink-0 ${btnSizeClass} px-3 rounded-xl bg-[#FFFBF2]/95 hover:bg-[#D1FAE5] border border-[#3E2723] text-[#2C1E18] font-bold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer ${isIfp ? 'text-base' : 'text-xs sm:text-sm'}`}
+      >
+        <HeartPulse className={`${isIfp ? 'w-5 h-5' : 'w-4 h-4'} text-[#0F766E]`} />
+        {!isMobile && <span>Kebiasaan</span>}
+        <span className="font-mono-num">{habitsDone}/7</span>
+      </button>
+      </div>
     </header>
   );
 }

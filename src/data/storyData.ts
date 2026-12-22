@@ -7,7 +7,9 @@ import {
   QuestStep,
   UniformOption,
 } from '../types/game';
+import { WAKE_EARLY } from '../utils/dayCycle';
 import { createEmptyCategoryStats } from '../utils/storage';
+import { HOME_WAKE, TILE_SIZE } from '../world/mapData';
 
 export const UNIFORM_OPTIONS: UniformOption[] = [
   {
@@ -451,7 +453,7 @@ export function getStepDialog(stepId: string, playerName: string): DialogLine[] 
           speakerName: 'Bu Rahma',
           speakerRole: 'Guru Pembina Koperasi',
           expression: 'happy',
-          text: `Kringgg! Jam istirahat tiba, ${p}! Siswa-siswa mulai mengantre membawa daftar belanjaan. Segera layani mereka di Meja Kasir ya!`,
+          text: `Kringgg! Waktunya melayani pembeli, ${p}! Siswa-siswa datang membawa daftar belanjaan. Segera layani mereka di Meja Kasir ya!`,
         },
       ];
     case 'b3_kedaluwarsa':
@@ -847,8 +849,8 @@ export function createInitialSaveState(
       gender,
     },
     currentMap: 'school',
-    playerX: 576,
-    playerY: 680,
+    playerX: Math.round(HOME_WAKE.x * TILE_SIZE),
+    playerY: Math.round(HOME_WAKE.y * TILE_SIZE),
     chapter: 1,
     stepIndex: 0,
     storyCompleted: false,
@@ -857,7 +859,7 @@ export function createInitialSaveState(
     numeracyPoints: 0,
     categoryStats: createEmptyCategoryStats(),
     day: 1,
-    timeMinutes: 435, // 07:15
+    timeMinutes: WAKE_EARLY,
     stock: {
       alatTulis: 10,
       snack: 5,

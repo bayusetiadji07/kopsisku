@@ -15,6 +15,7 @@ interface QuestLogModalProps {
   onClose: () => void;
   save: GameSaveState;
   activeStep: QuestStep | null;
+  literasi: { asked: number; firstTry: number };
   displayDevice?: ResolvedDevice;
 }
 
@@ -31,6 +32,7 @@ export function QuestLogModal({
   onClose,
   save,
   activeStep,
+  literasi,
   displayDevice = 'desktop',
 }: QuestLogModalProps) {
   const [tab, setTab] = useState<'misi' | 'rekap'>('misi');
@@ -215,7 +217,7 @@ export function QuestLogModal({
               </div>
               <button
                 type="button"
-                onClick={() => downloadRekapCSV(save)}
+                onClick={() => downloadRekapCSV(save, literasi)}
                 className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
               >
                 <Download className="w-4 h-4" />

@@ -91,10 +91,12 @@ export function PauseMenuModal({
   const isIfp = displayDevice === 'ifp';
 
   const phases: { phase: TimePhase; label: string; clock: string }[] = [
+    { phase: 'SUBUH', label: 'Subuh', clock: '05:00' },
     { phase: 'PAGI', label: 'Pagi', clock: '07:30' },
     { phase: 'ISTIRAHAT', label: 'Istirahat (Ramai)', clock: '09:40' },
     { phase: 'SIANG', label: 'Siang', clock: '11:30' },
-    { phase: 'PULANG', label: 'Pulang', clock: '14:15' },
+    { phase: 'PULANG', label: 'Sore', clock: '14:15' },
+    { phase: 'MALAM', label: 'Malam', clock: '19:05' },
   ];
 
   return (
@@ -276,7 +278,7 @@ export function PauseMenuModal({
         <div className="mt-4">
           <div className="flex items-center gap-2 text-sm font-bold text-[#3E2723] mb-2">
             <Clock className="w-4 h-4 text-[#D97706]" />
-            <span>Ubah Waktu Sekolah (Simulasi)</span>
+            <span>Ubah Waktu (Simulasi)</span>
           </div>
           <p className="text-xs text-[#6D5647] mb-2.5">
             Pilih Istirahat agar murid-murid berjalan ke Koperasi dan mengantre membawa daftar belanja!

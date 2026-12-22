@@ -173,6 +173,18 @@ const speckle = (g: CanvasRenderingContext2D, s: number, colors: string[], n: nu
   }
 };
 
+/** Soft round light, brightest in the middle. */
+export function glowTexture(): THREE.CanvasTexture {
+  const { c, g } = canvas(128, 128);
+  const r = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)');
+  r.addColorStop(0.25, 'rgba(255,255,255,0.45)');
+  r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  return toTexture(c);
+}
+
 const PAINT: Record<string, { tiles: number; paint: Painter }> = {
   grass: {
     tiles: 4,
@@ -202,6 +214,14 @@ const PAINT: Record<string, { tiles: number; paint: Painter }> = {
       g.fillStyle = '#c9743f';
       g.fillRect(0, 0, s, s);
       speckle(g, s, ['#c26d39', '#d07c47'], 700, 2);
+    },
+  },
+  track: {
+    tiles: 4,
+    paint: (g, s) => {
+      g.fillStyle = '#b4472f';
+      g.fillRect(0, 0, s, s);
+      speckle(g, s, ['#a83f29', '#bf5138'], 800, 2);
     },
   },
   road: {
