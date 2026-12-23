@@ -1,4 +1,5 @@
 import { InteractableInfo, InteractableType, MapId } from '../types/game';
+import type { StorySign } from '../utils/cerita';
 import type { DreamId } from '../utils/impian';
 import type { Look, RoamKind } from './crowd';
 
@@ -106,11 +107,18 @@ export type PropKind =
   | 'dream_board'
   | 'dream_photo'
   | 'fan'
-  | 'sink';
+  | 'sink'
+  | 'juice_bar'
+  | 'fruit_cart'
+  | 'notice'
+  | 'bag_rack';
 
-/** What the co-op has bought, the stage it has reached, and the shared dreams that came true. */
-export type Fittings = Record<'rak' | 'kulkas' | 'etalase' | 'gudang' | 'stage' | DreamId, number>;
-export const NO_FITTINGS: Fittings = { rak: 0, kulkas: 0, etalase: 0, gudang: 0, stage: 1, kipas: 0, bacaan: 0, cuci: 0, wisata: 0 };
+/** What the co-op has bought, the stage it has reached, the shared dreams that came true, and what the neighbours made of the pupil's advice. */
+export type Fittings = Record<'rak' | 'kulkas' | 'etalase' | 'gudang' | 'stage' | DreamId | StorySign, number>;
+export const NO_FITTINGS: Fittings = {
+  rak: 0, kulkas: 0, etalase: 0, gudang: 0, stage: 1, kipas: 0, bacaan: 0, cuci: 0, wisata: 0,
+  tini_a: 0, tini_b: 0, jali_a: 0, jali_b: 0, budi_a: 0, budi_b: 0, ijah_a: 0, ijah_b: 0,
+};
 
 export interface Prop {
   kind: PropKind;
@@ -175,6 +183,10 @@ export const PROP_SIZE: Partial<
   dream_board: { w: 1.7, d: 0.2, h: 2.1 },
   fan: { w: 0.5, d: 0.5, h: 1.6 },
   sink: { w: 1.5, d: 0.5, h: 1.3 },
+  juice_bar: { w: 1.3, d: 0.6, h: 1.3 },
+  fruit_cart: { w: 1.7, d: 0.9, h: 1.9 },
+  notice: { w: 1, d: 0.3, h: 1.4 },
+  bag_rack: { w: 1.2, d: 0.4, h: 1.5 },
 };
 
 export interface NpcSpawn {
@@ -395,6 +407,15 @@ export const SCHOOL_MAP: WorldMap = {
     { kind: 'fan', x: 2.8, y: 15.2, needs: { key: 'kipas', level: 1 } },
     { kind: 'bookshelf', x: 59.4, y: 8.6, turn: 1, needs: { key: 'bacaan', level: 1 } },
     { kind: 'sink', x: 27, y: 9.45, needs: { key: 'cuci', level: 1 } },
+    // Hasil cerita warga, sesuai saran yang dipilih siswa
+    { kind: 'juice_bar', x: 28, y: 3.4, needs: { key: 'tini_a', level: 1 } },
+    { kind: 'canteen_table', x: 33, y: 10.8, needs: { key: 'tini_b', level: 1 } },
+    { kind: 'fruit_cart', x: 47.2, y: 31, needs: { key: 'jali_a', level: 1 } },
+    { kind: 'fruit_cart', x: 47.2, y: 31, needs: { key: 'jali_b', level: 1 } },
+    { kind: 'reading_table', x: 45, y: 11.9, needs: { key: 'budi_a', level: 1 } },
+    { kind: 'trophy', x: 59.2, y: 4.6, needs: { key: 'budi_b', level: 1 } },
+    { kind: 'notice', x: 12.4, y: 29.4, turn: 2, needs: { key: 'ijah_a', level: 1 } },
+    { kind: 'bag_rack', x: 12.4, y: 29.4, turn: 2, needs: { key: 'ijah_b', level: 1 } },
     // Ruang guru dan kelas
     { kind: 'desk', x: 4, y: 4.2 },
     { kind: 'desk', x: 8, y: 4.2 },

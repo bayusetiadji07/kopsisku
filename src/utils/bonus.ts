@@ -28,7 +28,8 @@ export interface Person {
   map: MapId;
 }
 
-const P = {
+/** Everyone who may ask for something. */
+export const PEOPLE = {
   ibu: { id: 'npc_ibu', speaker: 'ibu', name: 'Ibu', role: 'Di rumah', map: 'school' },
   tini: { id: 'npc_bu_tini', speaker: 'bu_tini', name: 'Bu Tini', role: 'Ibu Kantin', map: 'school' },
   joko: { id: 'npc_pak_joko', speaker: 'pak_joko', name: 'Pak Joko', role: 'Guru PJOK', map: 'school' },
@@ -62,69 +63,69 @@ export interface BonusMission {
 
 export const BONUS: BonusMission[] = [
   {
-    id: 'struk', title: 'Struk Belanja Ibu', from: P.ibu, chapter: 1, score: 100, saku: 5000, make: generateStruk,
+    id: 'struk', title: 'Struk Belanja Ibu', from: PEOPLE.ibu, chapter: 1, score: 100, saku: 5000, make: generateStruk,
     ask: 'Nak, struk belanja Ibu kok terasa janggal. Kamu kan pengurus koperasi, tolong periksa hitungannya, ya.',
-    then: { to: P.ijah, task: 'Tunjukkan struk yang benar kepada Bu Ijah', says: 'Aduh, benar juga! Bu Ijah salah kali tadi. Ini kelebihannya, dan salam buat ibumu.' },
+    then: { to: PEOPLE.ijah, task: 'Tunjukkan struk yang benar kepada Bu Ijah', says: 'Aduh, benar juga! Bu Ijah salah kali tadi. Ini kelebihannya, dan salam buat ibumu.' },
     thanks: 'Terima kasih sudah bicara baik-baik. Jujur begini yang membuat orang percaya pada koperasimu.',
   },
   {
-    id: 'menu', title: 'Paket Hemat Bu Tini', from: P.tini, chapter: 1, score: 100, saku: 5000, make: generateMenuHemat,
+    id: 'menu', title: 'Paket Hemat Bu Tini', from: PEOPLE.tini, chapter: 1, score: 100, saku: 5000, make: generateMenuHemat,
     ask: 'Anak-anak minta paket makan siang yang murah. Ibu punya idenya, tetapi belum yakin hitungannya. Bantu Ibu, ya?',
     thanks: 'Pas sekali! Besok papan paketnya Ibu pasang. Ini sedikit uang lelah untukmu.',
   },
   {
-    id: 'klasemen', title: 'Klasemen Voli Antarkelas', from: P.joko, chapter: 1, score: 100, saku: 4000, make: generateKlasemen,
+    id: 'klasemen', title: 'Klasemen Voli Antarkelas', from: PEOPLE.joko, chapter: 1, score: 100, saku: 4000, make: generateKlasemen,
     ask: 'Bapak punya catatan pertandingannya, tetapi kolom poinnya terkena hujan. Sebelum lari, bantu Bapak menyusun klasemennya!',
-    then: { to: P.dimas, task: 'Serahkan klasemen kepada Dimas untuk ditempel', says: 'Wah, klasemennya sudah jadi! Semua kelas menunggu ini sejak kemarin.' },
+    then: { to: PEOPLE.dimas, task: 'Serahkan klasemen kepada Dimas untuk ditempel', says: 'Wah, klasemennya sudah jadi! Semua kelas menunggu ini sejak kemarin.' },
     thanks: 'Langsung kutempel di mading. Terima kasih sudah mengantarkannya!',
   },
   {
-    id: 'listrik', title: 'Token Listrik Warung', from: P.ijah, chapter: 2, score: 110, saku: 6000, make: generateListrik,
+    id: 'listrik', title: 'Token Listrik Warung', from: PEOPLE.ijah, chapter: 2, score: 110, saku: 6000, make: generateListrik,
     ask: 'Token listrik warung Ibu baru diisi, eh sudah bunyi lagi. Coba hitungkan, sebulan itu habis berapa?',
     thanks: 'Oh, begitu cara menghitungnya. Mulai besok pintu kulkas Ibu tempeli tulisan! Ini untuk jajanmu.',
   },
   {
-    id: 'timbang', title: 'Bruto, Tara, Neto', from: P.jali, chapter: 2, score: 110, saku: 6000, make: generateTimbang,
+    id: 'timbang', title: 'Bruto, Tara, Neto', from: PEOPLE.jali, chapter: 2, score: 110, saku: 6000, make: generateTimbang,
     ask: 'Pisang Abang baru datang. Bantu menimbang, ya, supaya pembeli tidak ikut membayar keranjangnya!',
-    then: { to: P.tini, task: 'Antar contoh pisang ke kantin Bu Tini', says: 'Pisang dari Bang Jali? Manis dan beratnya jelas. Ibu pesan untuk pisang goreng besok.' },
+    then: { to: PEOPLE.tini, task: 'Antar contoh pisang ke kantin Bu Tini', says: 'Pisang dari Bang Jali? Manis dan beratnya jelas. Ibu pesan untuk pisang goreng besok.' },
     thanks: 'Sampaikan terima kasih Ibu ke Bang Jali. Ini upahmu, ia sudah menitipkannya.',
   },
   {
-    id: 'pengumuman', title: 'Pengumuman yang Kurang Lengkap', from: P.nila, chapter: 2, score: 110, saku: 4000, make: generatePengumuman,
+    id: 'pengumuman', title: 'Pengumuman yang Kurang Lengkap', from: PEOPLE.nila, chapter: 2, score: 110, saku: 4000, make: generatePengumuman,
     ask: 'Pengumuman lomba ini harus dicetak hari ini, tetapi Ibu merasa ada yang kurang. Matamu masih segar, coba baca.',
-    then: { to: P.budi, task: 'Tempel pengumuman di perpustakaan Pak Budi', says: 'Pengumuman lomba bercerita? Tempel di dekat pintu saja, supaya semua membacanya.' },
+    then: { to: PEOPLE.budi, task: 'Tempel pengumuman di perpustakaan Pak Budi', says: 'Pengumuman lomba bercerita? Tempel di dekat pintu saja, supaya semua membacanya.' },
     thanks: 'Tulisannya jelas dan lengkap. Bapak jadi ingin ikut bercerita!',
   },
   {
-    id: 'denda', title: 'Buku yang Terlambat Kembali', from: P.budi, chapter: 3, score: 120, saku: 5000, make: generateDendaBuku,
+    id: 'denda', title: 'Buku yang Terlambat Kembali', from: PEOPLE.budi, chapter: 3, score: 120, saku: 5000, make: generateDendaBuku,
     ask: 'Rafi tidak berani mengembalikan buku karena takut dendanya besar. Tolong hitung yang sebenarnya, supaya ia tenang.',
     thanks: 'Ternyata tidak seberat yang ia bayangkan. Bukunya kembali, dan Rafi mau membaca lagi.',
   },
   {
-    id: 'recehan', title: 'Menukar Uang Receh', from: P.sari, chapter: 3, score: 120, saku: 5000, make: generateRecehan,
+    id: 'recehan', title: 'Menukar Uang Receh', from: PEOPLE.sari, chapter: 3, score: 120, saku: 5000, make: generateRecehan,
     ask: 'Laci kita kehabisan uang kecil. Kemarin ada yang diberi permen sebagai kembalian, dan aku malu sekali. Bantu aku menukar uang, ya.',
     thanks: 'Beres! Besok semua pembeli menerima kembalian yang benar.',
   },
   {
-    id: 'kaos', title: 'Kaos Panitia Pentas', from: P.dimas, chapter: 3, score: 120, saku: 6000, make: generateKaos,
+    id: 'kaos', title: 'Kaos Panitia Pentas', from: PEOPLE.dimas, chapter: 3, score: 120, saku: 6000, make: generateKaos,
     ask: 'Aku mau memesan kaos panitia, tetapi tagihannya bikin bingung. Ada diskon, ada tambahan ukuran. Hitungkan, dong!',
-    then: { to: P.rahma, task: 'Mintakan persetujuan Bu Rahma', says: 'Rinciannya jelas, diskonnya juga tepat. Ibu setuju, asal contohnya dilihat dulu.' },
+    then: { to: PEOPLE.rahma, task: 'Mintakan persetujuan Bu Rahma', says: 'Rinciannya jelas, diskonnya juga tepat. Ibu setuju, asal contohnya dilihat dulu.' },
     thanks: 'Bagus. Begini caranya mengajukan anggaran: lengkap dan bisa diperiksa.',
   },
   {
-    id: 'ronda', title: 'Jadwal Ronda dan Iuran Warga', from: P.rt, chapter: 4, score: 130, saku: 7000, make: generateRonda,
+    id: 'ronda', title: 'Jadwal Ronda dan Iuran Warga', from: PEOPLE.rt, chapter: 4, score: 130, saku: 7000, make: generateRonda,
     ask: 'Warga bertanya kapan semua kelompok ronda bisa berkumpul, dan berapa sisa kasnya. Bapak pusing menghitungnya sendirian.',
     thanks: 'Hebat. Malam itu Bapak siapkan wedang jahe. Kamu juga boleh mampir bersama ibumu.',
   },
   {
-    id: 'muatan', title: 'Muatan Pikap Pak Darto', from: P.darto, chapter: 4, score: 130, saku: 7000, make: generateMuatan,
+    id: 'muatan', title: 'Muatan Pikap Pak Darto', from: PEOPLE.darto, chapter: 4, score: 130, saku: 7000, make: generateMuatan,
     ask: 'Bapak harus mengantar kardus ke beberapa sekolah. Kalau salah hitung, bensinnya habis di jalan. Bantu Bapak, ya!',
     thanks: 'Tepat! Bapak jadi bisa pulang sebelum magrib. Ini bagianmu.',
   },
   {
-    id: 'mading', title: 'Kabar Koperasi di Mading', from: P.rahma, chapter: 4, score: 130, saku: 5000, make: generateMading,
+    id: 'mading', title: 'Kabar Koperasi di Mading', from: PEOPLE.rahma, chapter: 4, score: 130, saku: 5000, make: generateMading,
     ask: 'Mading perlu berita tentang koperasi kita. Ibu mau kamu yang menulisnya, lengkap dengan rata-rata dan mediannya.',
-    then: { to: P.nila, task: 'Mintakan suntingan Bu Nila', says: 'Beritanya singkat dan angkanya benar. Ibu hanya mengubah satu koma.' },
+    then: { to: PEOPLE.nila, task: 'Mintakan suntingan Bu Nila', says: 'Beritanya singkat dan angkanya benar. Ibu hanya mengubah satu koma.' },
     thanks: 'Tulisan yang jujur seperti ini yang dicari pembaca. Teruskan menulis, ya.',
   },
 ];

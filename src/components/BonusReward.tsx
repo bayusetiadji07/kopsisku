@@ -1,24 +1,24 @@
 import { Star, Wallet } from 'lucide-react';
 import { ResolvedDevice } from '../types/game';
-import { BONUS } from '../utils/bonus';
 import { formatRupiah } from '../utils/storage';
 import { Modal } from './Modal';
 
 export interface Reward {
+  heading: string;
   title: string;
   from: string;
   score: number;
   saku: number;
-  done: number;
-  again: boolean;
+  /** Where this leaves the list it came from. */
+  note: string;
 }
 
-/** What a favour earned, said once and clearly. */
+/** What a favour or a part of a story earned, said once and clearly. */
 export function BonusReward({ reward, displayDevice, onClose }: { reward: Reward; displayDevice: ResolvedDevice; onClose: () => void }) {
   return (
     <Modal
       id="hadiah"
-      title="Misi Bonus Selesai!"
+      title={reward.heading}
       subtitle={`${reward.title} · ${reward.from}`}
       displayDevice={displayDevice}
       onClose={onClose}
@@ -41,11 +41,7 @@ export function BonusReward({ reward, displayDevice, onClose }: { reward: Reward
         </div>
       </div>
       <p className="mt-3 text-sm text-[#5D473A] text-center">
-        {reward.again
-          ? 'Misi yang diulang memberi setengah hadiah.'
-          : reward.done === BONUS.length
-            ? 'Semua misi bonus sudah selesai. Seluruh warga berterima kasih kepadamu!'
-            : `${reward.done} dari ${BONUS.length} misi bonus sudah selesai.`}
+        {reward.note}
       </p>
     </Modal>
   );
