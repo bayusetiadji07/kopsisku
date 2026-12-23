@@ -40,6 +40,7 @@ import { WorldBridge, WorldSim } from './world/simulation';
 import {
   ChallengeOutcomeMeta,
   ChallengePanel,
+  Given,
 } from './components/ChallengePanel';
 import { BelanjaModal } from './components/BelanjaModal';
 import { Choice, ChoiceModal } from './components/ChoiceModal';
@@ -56,7 +57,7 @@ import { GameHUD } from './components/GameHUD';
 import { HabitJournalModal, NightModal } from './components/HabitJournalModal';
 import { PauseMenuModal } from './components/PauseMenuModal';
 import { BonusReward, Reward } from './components/BonusReward';
-import { QuestLogModal } from './components/QuestLogModal';
+import { QuestLogModal, QuestTab } from './components/QuestLogModal';
 import { UpgradeShopModal } from './components/UpgradeShopModal';
 import { TitleScreen } from './components/TitleScreen';
 import { VirtualControls } from './components/VirtualControls';
@@ -75,6 +76,7 @@ import {
   ShelfStock,
   TimePhase,
   UniformId,
+  NumeracyCategory,
 } from './types/game';
 import {
   loadDisplayPreference,
@@ -139,6 +141,7 @@ import {
   BonusMission,
   BONUS,
   EMPTY_BONUS,
+  PEOPLE,
   Person,
   askers,
   bonusById,
@@ -171,6 +174,24 @@ import {
   storyOf,
   tellers,
 } from './utils/cerita';
+import { MAX_HINT_LEVEL } from './utils/hints';
+import {
+  EMPTY_PRACTICE,
+  OPENS_AFTER,
+  PLAN_PAY,
+  Practice,
+  addSlip,
+  clearPractice,
+  dueOn,
+  finishSheet,
+  isDrill,
+  loadPractice,
+  makeDrill,
+  nextItem,
+  persistPractice,
+  planDone,
+  planFor,
+} from './utils/latihan';
 import {
   DebtBook,
   EMPTY_BOOK,
@@ -439,6 +460,9 @@ export default function App() {
   const [guide, setGuide] = useState<{ id: InteractableType; label: string; map?: MapId } | null>(null);
   const [bonus, setBonus] = useState<BonusLog>(EMPTY_BONUS);
   const [stories, setStories] = useState<StoryLog>(EMPTY_STORIES);
+  /** Null until read from the device, so an empty book never overwrites a full one. */
+  const [practice, setPractice] = useState<Practice | null>(null);
+  const [questTab, setQuestTab] = useState<QuestTab>('misi');
   const [reward, setReward] = useState<Reward | null>(null);
   const [debts, setDebts] = useState<DebtBook>(EMPTY_BOOK);
   /** A buyer waiting to hear whether they may owe the rest. */
@@ -736,6 +760,7 @@ export default function App() {
     setHabitLog(loadHabitLog(uid));
     setBonus(loadBonus(uid));
     setStories(loadStories(uid));
+    setPractice(loadPractice(uid));
     setDebts(loadDebts(uid));
     setConduct(loadConduct(uid));
     setSprints(loadSprint(uid));
@@ -985,11 +1010,13 @@ export default function App() {
             : 'Kamu tidur terlalu larut dan bangun kesiangan. Malam ini coba tidur lebih awal.'
         } ${daySummary(diri)}`,
         sky: [forecast(day + 1), advice(day + 1, diri.owned.includes('payung'))].filter(Boolean).join(' '),
-        kabar: [...after.news, ...settled.news, tin.news].filter(Boolean).join(' '),
+        kabar: [...after.news, ...settled.news, tin.news, practice && dueOn(practice, day + 1).length ? 'Bu Rahma menyiapkan soal ulangan dari Buku Kesalahanmu.' : '']
+          .filter(Boolean)
+          .join(' '),
       });
       soundFX.playNotification();
     },
-    [save, habitLog, updateLog, diri, updateDiri, debts, updateDebts, conduct, updateConduct, fund, updateFund]
+    [save, habitLog, updateLog, diri, updateDiri, debts, updateDebts, conduct, updateConduct, fund, updateFund, practice]
   );
 
   useEffect(() => {
@@ -1105,6 +1132,8 @@ export default function App() {
     setConduct(EMPTY_CONDUCT);
     clearSprint(uid);
     setSprints(EMPTY_SPRINT);
+    clearPractice(uid);
+    setPractice(EMPTY_PRACTICE);
     clearStories(uid);
     setStories(EMPTY_STORIES);
     clearFund(uid);
@@ -1281,6 +1310,30 @@ export default function App() {
       persistStories(next, authUser?.uid ?? null);
     },
     [authUser]
+  );
+
+  const updatePractice = useCallback(
+    (next: Practice) => {
+      setPractice(next);
+      persistPractice(next, authUser?.uid ?? null);
+    },
+    [authUser]
+  );
+
+  // Bu Rahma sets out two worksheets each morning, once there is something to go on
+  useEffect(() => {
+    if (!save || !practice || isOverlayPaused || save.challengesSolved < OPENS_AFTER || practice.plan?.day === save.day) return;
+    if (!practice.plan) setNotice('Latihan hari ini sudah siap. Temui Bu Rahma, atau buka Buku Misi bagian Latihan.');
+    updatePractice(planFor(practice, save.categoryStats, save.day));
+  }, [save, practice, isOverlayPaused, updatePractice]);
+
+  const startDrill = useCallback(
+    (key: string, category: NumeracyCategory) => {
+      if (!save) return;
+      setQuestLogOpen(false);
+      openChallenge(makeDrill(key, category, save.profile.gradeLevel), false);
+    },
+    [save, openChallenge]
   );
 
   const decideCredit = (terms: Terms | null) => {
@@ -1817,7 +1870,8 @@ export default function App() {
       }
       const wish = who ? undefined : askers(bonus, save.day, save).find((m) => m.from.id === id);
       const tale = who ? undefined : tellers(stories, save.day, save).find((s) => s.from.id === id);
-      if ((wish || tale) && isOpen(id, save.timeMinutes)) {
+      const drill = id === 'npc_bu_rahma' && !who && practice ? nextItem(practice, save.day) : null;
+      if ((wish || tale || drill) && isOpen(id, save.timeMinutes)) {
         const options: Choice['options'] = [];
         const part = tale && nextPart(stories, tale, save.profile.gradeLevel);
         if (tale && part) {
@@ -1839,9 +1893,16 @@ export default function App() {
             },
           });
         }
-        const { from } = (tale ?? wish)!;
+        if (drill) {
+          options.push({
+            label: `Latihan hari ini: ${drill.title}`,
+            about: `${drill.category}, ${drill.why === 'ulang' ? 'mengulang soal yang pernah salah' : 'topik yang perlu diperkuat'}. Sisa ${practice!.plan!.items.filter((i) => !i.done).length} soal.`,
+            run: () => startDrill(drill.key, drill.category),
+          });
+        }
+        const from = (tale ?? wish)?.from ?? PEOPLE.rahma;
         options.push({ label: 'Nanti saja, ada keperluan lain', about: `Lanjut ke urusan biasa dengan ${from.name}.`, run: routine });
-        setChoice({ title: from.name, subtitle: `“${(part ?? wish)!.ask}”`, options });
+        setChoice({ title: from.name, subtitle: `“${(part ?? wish)?.ask ?? 'Ibu sudah memilih soal dari catatan belajarmu. Mau dikerjakan sekarang?'}”`, options });
         return;
       }
       routine();
@@ -1864,6 +1925,8 @@ export default function App() {
       updateBonus,
       payBonus,
       stories,
+      practice,
+      startDrill,
       debts,
     ]
   );
@@ -1930,8 +1993,9 @@ export default function App() {
     });
   };
 
-  const handleWrongAttempt = (challenge: ChallengeData) => {
+  const handleWrongAttempt = (challenge: ChallengeData, given: Given) => {
     if (!save) return;
+    if (practice) updatePractice(addSlip(practice, challenge, given, save.day));
     if (challenge.stationKind === 'kasir') {
       setCashierFeedback((prev) => ({ seq: prev.seq + 1, type: 'wrong' }));
     }
@@ -1969,6 +2033,19 @@ export default function App() {
     const pointsEarned = meta?.pointsEarned ?? 100;
     const { reading } = meta ?? {};
     if (reading) updateLog((log) => recordReading(log, reading.asked, reading.firstTry));
+    if (practice) {
+      const next = finishSheet(practice, data.id, !meta?.hadWrongAttempt && (meta?.hintsUsed ?? 0) < MAX_HINT_LEVEL, save.day);
+      updatePractice(next);
+      if (planDone(next) && !planDone(practice)) {
+        setSave((prev) => (prev ? { ...prev, numeracyPoints: prev.numeracyPoints + PLAN_PAY.score } : prev));
+        updateDiri((d) => affect(earn(d, 'Hadiah latihan', PLAN_PAY.saku), { ceria: 6 }));
+        setReward({ heading: 'Latihan Selesai!', title: 'Latihan hari ini', from: 'Bu Rahma', ...PLAN_PAY, note: 'Besok Bu Rahma memilih soal lagi dari catatan belajarmu.' });
+      } else if (isDrill(data.id)) {
+        // Back to the list, where the next one is waiting
+        setQuestTab('latihan');
+        setQuestLogOpen(true);
+      }
+    }
     if (data.habit) markHabit(data.habit, data.minutes ?? 0);
     else if (data.minutes) {
       const { minutes } = data;
@@ -2188,6 +2265,8 @@ export default function App() {
     setConduct(EMPTY_CONDUCT);
     clearSprint(uid);
     setSprints(EMPTY_SPRINT);
+    clearPractice(uid);
+    setPractice(EMPTY_PRACTICE);
     clearStories(uid);
     setStories(EMPTY_STORIES);
     clearFund(uid);
@@ -2592,6 +2671,10 @@ export default function App() {
       {/* Quest Log & Rekap CSV */}
       <QuestLogModal
         open={questLogOpen}
+        tab={questTab}
+        onTab={setQuestTab}
+        practice={practice ?? EMPTY_PRACTICE}
+        onDrill={startDrill}
         onClose={() => setQuestLogOpen(false)}
         save={save}
         activeStep={activeStep}

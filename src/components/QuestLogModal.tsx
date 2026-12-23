@@ -12,14 +12,20 @@ import { BonusLog, BonusMission, bonusDone } from '../utils/bonus';
 import { STORIES, Story, StoryLog, partsDone, storiesTold } from '../utils/cerita';
 import { Conduct, decided } from '../utils/conduct';
 import { DREAMS, Fund, dreamById } from '../utils/impian';
+import { Practice, dueOn, isMastered } from '../utils/latihan';
 import { Nilai } from '../utils/incidents';
 import { SPRINTS, SprintLog } from '../utils/sprint';
 import { downloadRekapCSV, formatRupiah } from '../utils/storage';
 import { BonusList } from './BonusList';
+import { LatihanPanel } from './LatihanPanel';
 import { StoryList } from './StoryList';
+
+export type QuestTab = 'misi' | 'bonus' | 'latihan' | 'rekap';
 
 interface QuestLogModalProps {
   open: boolean;
+  tab: QuestTab;
+  onTab: (tab: QuestTab) => void;
   onClose: () => void;
   save: GameSaveState;
   activeStep: QuestStep | null;
@@ -29,6 +35,8 @@ interface QuestLogModalProps {
   sprints: SprintLog;
   fund: Fund;
   stories: StoryLog;
+  practice: Practice;
+  onDrill: (key: string, category: NumeracyCategory) => void;
   onGuideBonus: (m: BonusMission) => void;
   onDropBonus: () => void;
   onGuideStory: (s: Story) => void;
@@ -51,6 +59,8 @@ const CATEGORIES: NumeracyCategory[] = [
 
 export function QuestLogModal({
   open,
+  tab,
+  onTab,
   onClose,
   save,
   activeStep,
@@ -60,12 +70,13 @@ export function QuestLogModal({
   sprints,
   fund,
   stories,
+  practice,
+  onDrill,
   onGuideBonus,
   onDropBonus,
   onGuideStory,
   displayDevice = 'desktop',
 }: QuestLogModalProps) {
-  const [tab, setTab] = useState<'misi' | 'bonus' | 'rekap'>('misi');
   const [openChapter, setOpenChapter] = useState<ChapterNumber | null>(null);
 
   if (!open) return null;
@@ -128,12 +139,12 @@ export function QuestLogModal({
 
         {/* Segmented Tabs */}
         <div className="mt-4 flex items-center gap-1.5 p-1 bg-[#F5ECD8] rounded-xl border border-[#E5D3B3]">
-          {([['misi', 'Misi Wajib'], ['bonus', `Misi Bonus${bonusDone(bonus) ? ` (${bonusDone(bonus)})` : ''}`], ['rekap', 'Rekap']] as const).map(([id, label]) => (
+          {([['misi', 'Misi Wajib'], ['bonus', 'Misi Bonus'], ['latihan', 'Latihan'], ['rekap', 'Rekap']] as const).map(([id, label]) => (
             <button
               key={id}
               type="button"
               aria-pressed={tab === id}
-              onClick={() => setTab(id)}
+              onClick={() => onTab(id)}
               className={`flex-1 min-h-[40px] px-2 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 tab === id ? 'bg-white text-[#2C1E18] shadow-sm' : 'text-[#6D5647] hover:text-[#2C1E18]'
               }`}
@@ -149,6 +160,8 @@ export function QuestLogModal({
             <h3 className="mt-6 -mb-3 font-display font-bold">Bantuan Sekali Jalan</h3>
             <BonusList log={bonus} save={save} onGuide={onGuideBonus} onDrop={onDropBonus} />
           </>
+        ) : tab === 'latihan' ? (
+          <LatihanPanel practice={practice} save={save} onDrill={onDrill} />
         ) : tab === 'misi' ? (
           <>
             {/* Active Objective */}
@@ -343,6 +356,15 @@ export function QuestLogModal({
                   ? `Terwujud ${fund.done.length} dari ${DREAMS.length}: ${fund.done.map((d) => `${dreamById(d.id).title} (hari ${d.day})`).join(', ')}.`
                   : 'Belum ada yang terwujud. Papannya ada di halaman, di depan koperasi.'}
                 {fund.plan && ` Sedang menabung untuk ${dreamById(fund.plan.id).title.toLowerCase()}, terkumpul ${formatRupiah(fund.saved)}.`}
+              </p>
+            </section>
+
+            <section className="p-4 rounded-xl bg-white border border-[#E5D3B3]">
+              <h3 className="text-sm font-bold">Buku kesalahan</h3>
+              <p className="mt-1 text-sm text-[#5D473A]">
+                {practice.book.length
+                  ? `${practice.book.length} jenis soal pernah salah: ${practice.book.filter(isMastered).length} sudah dikuasai, ${dueOn(practice, save.day).length} perlu diulang hari ini.`
+                  : 'Belum ada kesalahan yang tercatat.'}
               </p>
             </section>
 

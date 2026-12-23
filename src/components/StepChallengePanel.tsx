@@ -20,7 +20,7 @@ import {
 import { pointsFor, pointsForSteps } from '../utils/scoring';
 import { soundFX } from '../utils/sound';
 import { formatRupiah, parseNumericInput } from '../utils/storage';
-import { ChallengeOutcomeMeta, HINT_TITLES } from './ChallengePanel';
+import { ChallengeOutcomeMeta, Given, HINT_TITLES, written } from './ChallengePanel';
 import { CharacterPortrait } from './CharacterPortrait';
 import { NumberPad } from './NumberPad';
 import { ShelfPicker } from './ShelfPicker';
@@ -29,7 +29,7 @@ interface StepChallengePanelProps {
   challenge: ChallengeData;
   displayDevice?: ResolvedDevice;
   onChallengeComplete: (benar: boolean, meta?: ChallengeOutcomeMeta) => void;
-  onWrongAttempt?: (challenge: ChallengeData) => void;
+  onWrongAttempt?: (challenge: ChallengeData, given: Given) => void;
   onClose: () => void;
 }
 
@@ -101,22 +101,27 @@ export function StepChallengePanel({
     e.preventDefault();
     if (solved) return;
     let right: boolean;
+    let yours: string;
     let message = 'Belum tepat. Coba baca petunjuk Bu Rahma di bawah.';
     if (step.inputType === 'choice') {
       if (!choice) return reject('Pilih dulu salah satu jawaban.');
       right = choice === step.expectedChoiceId;
+      yours = step.choices?.find((c) => c.id === choice)?.label ?? choice;
     } else if (step.inputType === 'basket') {
       if (!Object.values(bag).some(Boolean)) return reject('Ambil dulu barangnya dari rak.');
       right = step.shelf!.every((i) => (bag[i.id] ?? 0) === (step.wanted![i.id] ?? 0));
+      yours = step.shelf!.filter((i) => bag[i.id]).map((i) => `${bag[i.id]} ${i.name}`).join(', ');
       message = 'Isi kantong belum cocok dengan catatan. Baca lagi nama barang dan jumlahnya.';
     } else if (step.inputType === 'cash') {
       if (handed === 0) return reject('Ambil dulu uang dari laci.');
       right = handed === step.expectedAnswer;
+      yours = formatRupiah(handed);
       message = 'Uang kembaliannya belum pas. Hitung lagi selisihnya, lalu ubah uang di tanganmu.';
     } else {
       const parsed = parseNumericInput(text, step.inputType);
       if (parsed === null) return reject('Tulis jawabannya dengan angka dulu, ya.');
       right = Math.abs(parsed - step.expectedAnswer) < 0.01;
+      yours = written(parsed, step);
     }
     if (right) {
       soundFX.playSuccess();
@@ -129,7 +134,7 @@ export function StepChallengePanel({
       hintLevel: hintLevelAfterWrongAnswer(r.hintLevel),
       wrongAttempts: r.wrongAttempts + 1,
     }));
-    onWrongAttempt?.(challenge);
+    onWrongAttempt?.(challenge, { step: index, yours });
   };
 
   const next = () => {
