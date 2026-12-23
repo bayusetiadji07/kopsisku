@@ -30,11 +30,21 @@ export interface ChallengeOutcomeMeta {
   reading?: { asked: number; firstTry: number };
 }
 
+/** A wrong answer as the pupil gave it, for the book of mistakes. */
+export interface Given {
+  step: number;
+  yours: string;
+}
+
+/** A typed answer in the unit it was asked in. */
+export const written = (n: number, q: { inputType: string; unitSuffix?: string }) =>
+  q.inputType === 'currency' ? formatRupiah(n) : `${n.toLocaleString('id-ID')}${q.inputType === 'percent' ? '%' : q.unitSuffix ? ` ${q.unitSuffix}` : ''}`;
+
 interface ChallengePanelProps {
   challenge: ChallengeData | null;
   displayDevice?: ResolvedDevice;
   onChallengeComplete: (benar: boolean, meta?: ChallengeOutcomeMeta) => void;
-  onWrongAttempt?: (challenge: ChallengeData) => void;
+  onWrongAttempt?: (challenge: ChallengeData, given: Given) => void;
   onClose: () => void;
 }
 
@@ -152,7 +162,7 @@ export function ChallengePanel({
     // Wrong answer: trigger penalty callback & unlock progressive Bu Rahma hint
     soundFX.playError();
     setWrongAttempts((w) => w + 1);
-    onWrongAttempt?.(challenge);
+    onWrongAttempt?.(challenge, { step: 0, yours: `${written(parsed, challenge)}${choiceCorrect ? '' : ', dan pilihannya belum tepat'}` });
 
     let specificMsg = 'Jawaban belum tepat. Perhatikan petunjuk Bu Rahma di bawah!';
     if (!choiceCorrect && numberCorrect) {
