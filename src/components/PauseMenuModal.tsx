@@ -2,6 +2,7 @@ import type { User } from 'firebase/auth';
 import {
   Clock,
   CloudCheck,
+  Compass,
   Gamepad2,
   Loader2,
   LogIn,
@@ -45,6 +46,9 @@ interface PauseMenuModalProps {
   onSetTimePhase: (phase: TimePhase) => void;
   onToggleQueueTimer: () => void;
   onToggleTouchControls: () => void;
+  /** Only on the first day; null once there is nothing left to show. */
+  panduanOn: boolean | null;
+  onTogglePanduan: () => void;
   onToggleSound: () => void;
   onChangeBgmVolume: (volume: number) => void;
   onChangeDisplayPreference: (pref: DisplayPreference) => void;
@@ -74,6 +78,8 @@ export function PauseMenuModal({
   onSetTimePhase,
   onToggleQueueTimer,
   onToggleTouchControls,
+  panduanOn,
+  onTogglePanduan,
   onToggleSound,
   onChangeBgmVolume,
   onChangeDisplayPreference,
@@ -324,6 +330,20 @@ export function PauseMenuModal({
               {queueTimerEnabled ? 'Aktif' : 'Dimatikan'}
             </span>
           </button>
+
+          {panduanOn !== null && (
+            <button
+              type="button"
+              onClick={onTogglePanduan}
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white hover:bg-[#FAF3E3] border border-[#DFCDAE] text-xs sm:text-sm font-bold flex items-center justify-between cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Compass className="w-4 h-4 text-[#B45309]" />
+                <span>Panduan Hari Pertama</span>
+              </span>
+              <span className={panduanOn ? 'text-[#0F766E]' : 'text-[#6D5647]'}>{panduanOn ? 'Tampil' : 'Sembunyi'}</span>
+            </button>
+          )}
 
           <button
             type="button"

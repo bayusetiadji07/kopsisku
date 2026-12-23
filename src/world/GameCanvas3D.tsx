@@ -99,7 +99,7 @@ export default function GameCanvas3D({
           onClick={() => worldRef.current?.toggleView()}
           title="Ganti sudut pandang (V)"
           aria-label="Ganti sudut pandang kamera"
-          className="absolute left-3 top-1/2 z-20 min-w-[44px] min-h-[44px] rounded-xl border-2 border-[#FFFBF2]/80 bg-[#2C1E18]/70 text-[#FFFBF2] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+          className="absolute left-3 top-1/2 [@media(max-height:480px)]:top-auto [@media(max-height:480px)]:bottom-4 [@media(max-height:480px)]:left-32 z-20 min-w-[44px] min-h-[44px] rounded-xl border-2 border-[#FFFBF2]/80 bg-[#2C1E18]/70 text-[#FFFBF2] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
         >
           <Eye className="w-5 h-5" />
         </button>

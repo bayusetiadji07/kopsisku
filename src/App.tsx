@@ -175,6 +175,7 @@ import {
   tellers,
 } from './utils/cerita';
 import { MAX_HINT_LEVEL } from './utils/hints';
+import { NEW_PANDUAN, NO_PANDUAN, PANDUAN, PANDUAN_PAY, Panduan, clearPanduan, loadPanduan, panduanStep, persistPanduan } from './utils/panduan';
 import {
   EMPTY_PRACTICE,
   OPENS_AFTER,
@@ -462,6 +463,7 @@ export default function App() {
   const [stories, setStories] = useState<StoryLog>(EMPTY_STORIES);
   /** Null until read from the device, so an empty book never overwrites a full one. */
   const [practice, setPractice] = useState<Practice | null>(null);
+  const [panduan, setPanduan] = useState<Panduan>(NO_PANDUAN);
   const [questTab, setQuestTab] = useState<QuestTab>('misi');
   const [reward, setReward] = useState<Reward | null>(null);
   const [debts, setDebts] = useState<DebtBook>(EMPTY_BOOK);
@@ -761,6 +763,7 @@ export default function App() {
     setBonus(loadBonus(uid));
     setStories(loadStories(uid));
     setPractice(loadPractice(uid));
+    setPanduan(loadPanduan(uid));
     setDebts(loadDebts(uid));
     setConduct(loadConduct(uid));
     setSprints(loadSprint(uid));
@@ -1134,6 +1137,8 @@ export default function App() {
     setSprints(EMPTY_SPRINT);
     clearPractice(uid);
     setPractice(EMPTY_PRACTICE);
+    persistPanduan(NEW_PANDUAN, uid);
+    setPanduan(NEW_PANDUAN);
     clearStories(uid);
     setStories(EMPTY_STORIES);
     clearFund(uid);
@@ -1164,21 +1169,14 @@ export default function App() {
         speakerName: 'Ibu',
         speakerRole: 'Di rumah',
         expression: 'normal',
-        text: 'Susun dulu jadwal pagimu di dekat jam weker, lalu beribadah dan sarapan. Setelah itu ikuti panah kuning ke sekolah. Bu Rahma menunggu di depan koperasi.',
+        text: 'Ini uang sakumu hari ini, Rp15.000. Jaga juga badanmu, jangan sampai lapar atau kelelahan.',
       },
       {
         speakerId: 'ibu',
         speakerName: 'Ibu',
         speakerRole: 'Di rumah',
         expression: 'happy',
-        text: 'Kebiasaan baikmu tercatat di tombol Kebiasaan. Dari sana kamu juga bisa minta ditunjukkan jalannya.',
-      },
-      {
-        speakerId: 'ibu',
-        speakerName: 'Ibu',
-        speakerRole: 'Di rumah',
-        expression: 'normal',
-        text: 'Ini uang sakumu hari ini, Rp15.000. Ketuk fotomu di pojok kiri atas untuk membaginya: untuk makan, keperluan, dan tabungan. Jaga juga badanmu, jangan sampai lapar atau kelelahan.',
+        text: 'Tidak perlu menghafal semuanya. Kartu Panduan di kiri atas menunjukkan satu hal setiap kali. Ikuti panah kuningnya, ya!',
       },
     ]);
   };
@@ -1323,9 +1321,30 @@ export default function App() {
   // Bu Rahma sets out two worksheets each morning, once there is something to go on
   useEffect(() => {
     if (!save || !practice || isOverlayPaused || save.challengesSolved < OPENS_AFTER || practice.plan?.day === save.day) return;
-    if (!practice.plan) setNotice('Latihan hari ini sudah siap. Temui Bu Rahma, atau buka Buku Misi bagian Latihan.');
+    if (!practice.plan && !panduan.on) setNotice('Latihan hari ini sudah siap. Temui Bu Rahma, atau buka Buku Misi bagian Latihan.');
     updatePractice(planFor(practice, save.categoryStats, save.day));
-  }, [save, practice, isOverlayPaused, updatePractice]);
+  }, [save, practice, panduan.on, isOverlayPaused, updatePractice]);
+
+  const updatePanduan = useCallback(
+    (next: Panduan) => {
+      setPanduan(next);
+      persistPanduan(next, authUser?.uid ?? null);
+    },
+    [authUser]
+  );
+
+  // The first night ends the introduction
+  useEffect(() => {
+    if (!save || !panduan.on || save.day === 1 || isOverlayPaused) return;
+    updatePanduan({ ...panduan, on: false });
+    setSave((prev) => (prev ? { ...prev, numeracyPoints: prev.numeracyPoints + PANDUAN_PAY.score } : prev));
+    updateDiri((d) => affect(earn(d, 'Hadiah hari pertama', PANDUAN_PAY.saku), { ceria: 6 }));
+    setReward({ heading: 'Hari Pertama Selesai!', title: 'Panduan pemain baru', from: 'Ibu', ...PANDUAN_PAY, note: 'Mulai hari ini kamu mengatur harimu sendiri. Tujuan berikutnya selalu tertulis di kiri atas.' });
+  }, [save, panduan, isOverlayPaused, updatePanduan, updateDiri]);
+
+  useEffect(() => {
+    if (questLogOpen && panduan.on && !panduan.buku) updatePanduan({ ...panduan, buku: true });
+  }, [questLogOpen, panduan, updatePanduan]);
 
   const startDrill = useCallback(
     (key: string, category: NumeracyCategory) => {
@@ -2267,6 +2286,8 @@ export default function App() {
     setSprints(EMPTY_SPRINT);
     clearPractice(uid);
     setPractice(EMPTY_PRACTICE);
+    clearPanduan(uid);
+    setPanduan(NO_PANDUAN);
     clearStories(uid);
     setStories(EMPTY_STORIES);
     clearFund(uid);
@@ -2296,6 +2317,10 @@ export default function App() {
     setScreen('TITLE');
   };
 
+  // An errand the player picked for themself comes before the lesson
+  const lesson = save && !guide ? panduanStep({ save, habits: doneOn(habitLog, save.day), planned: Boolean(diri.plan) || diri.dompet <= 0, seen: panduan }) : null;
+  const lessonTarget = lesson?.target;
+
   const bridgeState: WorldBridge | null = useMemo(() => {
     if (!save) return null;
     return {
@@ -2311,8 +2336,8 @@ export default function App() {
       stock: save.stock,
       shelfCapacity: shelfCapacity(save.upgrades),
       satisfaction: save.satisfaction,
-      activeTargetId: guide?.id ?? activeStep?.targetId ?? null,
-      activeTargetMap: guide ? guide.map ?? 'school' : activeStep?.targetMap ?? null,
+      activeTargetId: guide?.id ?? lessonTarget ?? activeStep?.targetId ?? null,
+      activeTargetMap: guide ? guide.map ?? 'school' : lessonTarget ? 'school' : activeStep?.targetMap ?? null,
       askers: askers(bonus, save.day, save).map((m) => m.from.id),
       tellers: tellers(stories, save.day, save).map((s) => s.from.id),
       paused: isOverlayPaused,
@@ -2338,6 +2363,7 @@ export default function App() {
     coinBurstSeq,
     warpSeq,
     guide,
+    lessonTarget,
     tired,
     weather,
     diri.owned,
@@ -2423,6 +2449,11 @@ export default function App() {
         nextGoal={nextGoal}
         habitsDone={doneOn(habitLog, save.day).length}
         guideLabel={guide?.label ?? null}
+        panduan={lesson && { no: lesson.no, total: PANDUAN.length, title: lesson.title, how: lesson.how(showTouchControls), spot: lesson.spot }}
+        onHidePanduan={() => {
+          updatePanduan({ ...panduan, on: false });
+          setNotice('Panduan ditutup. Tampilkan lagi lewat tombol Menu.');
+        }}
         bonusTask={bonusStop(bonus)?.task ?? null}
         bonusOpen={askers(bonus, save.day, save).filter((m) => !bonus.done[m.id]).length + tellers(stories, save.day, save).length}
         activeStep={activeStep}
@@ -2627,6 +2658,7 @@ export default function App() {
         <StepChallengePanel
           challenge={activeChallenge.data}
           displayDevice={displayDevice}
+          tip={panduan.on && save.challengesSolved === 0 ? 'Soal pertamamu: baca ceritanya, jawab satu langkah, lalu tekan Periksa Jawaban.' : undefined}
           onChallengeComplete={handleChallengeComplete}
           onWrongAttempt={handleWrongAttempt}
           onClose={() => setActiveChallenge(null)}
@@ -2723,6 +2755,8 @@ export default function App() {
               : prev
           )
         }
+        panduanOn={save.day === 1 ? panduan.on : null}
+        onTogglePanduan={() => updatePanduan({ ...panduan, on: !panduan.on })}
         onToggleTouchControls={() => setShowTouchControls((v) => !v)}
         onToggleSound={() => {
           const nextEnabled = !save.soundEnabled;
