@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+# The upload key must never be committed: whoever has it can publish updates
+*.jks
+*.keystore
+keystore.properties
+*.apk
+*.aab
+keluaran/

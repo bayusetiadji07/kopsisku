@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import App from '../App';
 import { FRAME, TEGAK, frameUrl, isPhone, layFrame, loadLayar } from '../utils/layar';
+import { mintaHapusAkun } from '../utils/akun';
 import { detectDeviceCapabilities } from '../utils/displayMode';
 
 /** The game, or a sideways window with the game in it. */
 export function Layar() {
   const [framed, setFramed] = useState(() => {
-    if (FRAME.framed || loadLayar() !== 'bingkai') return false;
+    if (FRAME.framed || loadLayar() !== 'bingkai' || mintaHapusAkun(window.location.search)) return false;
     const { width, height, hasTouch } = detectDeviceCapabilities();
     return isPhone(width, height, hasTouch);
   });

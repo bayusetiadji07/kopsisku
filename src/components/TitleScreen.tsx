@@ -346,7 +346,8 @@ export function TitleScreen({
         ) : (
           <>
             <p className="min-w-0 text-xs leading-tight text-[#5D473A]">
-              Simpan progresmu agar bisa dilanjutkan di perangkat lain.
+              Simpan progresmu agar bisa dilanjutkan di perangkat lain.{' '}
+              <a href="/privasi.html" target="_blank" rel="noopener" className="font-semibold text-[#0F766E] underline underline-offset-2">Privasi</a>
             </p>
             <button
               type="button"

@@ -1,7 +1,9 @@
 import { initializeApp } from 'firebase/app';
 import {
+  deleteUser,
   getAuth,
   GoogleAuthProvider,
+  reauthenticateWithPopup,
   signInWithPopup,
   signOut,
   User,
@@ -104,6 +106,31 @@ export async function signInWithGoogle(): Promise<User> {
 
 export async function signOutGoogle(): Promise<void> {
   await signOut(auth);
+}
+
+/** Firebase deletes an account only shortly after its owner has signed in. */
+export async function confirmIdentity(): Promise<void> {
+  if (!auth.currentUser) throw new Error('Not signed in');
+  await reauthenticateWithPopup(auth.currentUser, googleProvider);
+}
+
+/**
+ * Everything stored online under this account. Comes before deleteAccount():
+ * without an account there is no permission left to delete anything. Deleting
+ * what is already gone succeeds, so a half-finished run can be repeated.
+ */
+export async function deleteCloudData(uid: string): Promise<void> {
+  await leaveLeaderboard(uid);
+  await deleteCloudSaveState(uid);
+  try {
+    await deleteDoc(doc(db, 'users', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
+  }
+}
+
+export async function deleteAccount(): Promise<void> {
+  if (auth.currentUser) await deleteUser(auth.currentUser);
 }
 
 export async function syncUserProfileToCloud(user: User): Promise<void> {

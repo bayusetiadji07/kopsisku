@@ -1,7 +1,7 @@
 # Security Specification & Payload Audit — Koperasi Juara
 
 ## 1. Data Invariants
-1. A `/users/{userId}` document may only be read, created, or updated by the verified Google user whose `request.auth.uid == userId` and `uid == userId`.
+1. A `/users/{userId}` document may only be read, created, updated, or deleted by the verified Google user whose `request.auth.uid == userId` and `uid == userId`. Deletion is part of deleting the account.
 2. A `/saves/{userId}` document may only be read, created, updated, or deleted by the verified Google user whose `request.auth.uid == userId` and `ownerId == userId`.
 3. Public collection listing (`allow list`) on `/users` and `/saves` is strictly disabled to prevent PII or player progress enumeration.
 4. `createdAt` and `ownerId`/`uid` are immutable after creation; `createdAt` and `updatedAt` must equal `request.time`.

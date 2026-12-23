@@ -59,6 +59,7 @@ interface PauseMenuModalProps {
   onToggleFullscreen: () => void;
   onTriggerRandomEvent: () => void;
   onResetGame: () => void;
+  onDeleteAccount: () => void;
   onBackToTitle: () => void;
 }
 
@@ -92,6 +93,7 @@ export function PauseMenuModal({
   onToggleFullscreen,
   onTriggerRandomEvent,
   onResetGame,
+  onDeleteAccount,
   onBackToTitle,
 }: PauseMenuModalProps) {
   if (!open) return null;
@@ -206,6 +208,16 @@ export function PauseMenuModal({
               {authError}
             </p>
           )}
+          <div className="mt-2 pt-1 border-t border-[#F0E4CC] flex flex-wrap items-center gap-x-5 text-xs font-semibold">
+            <a href="/privasi.html" target="_blank" rel="noopener" className="min-h-[44px] inline-flex items-center text-[#0F766E] underline underline-offset-2">
+              Kebijakan privasi
+            </a>
+            {authUser && (
+              <button type="button" onClick={onDeleteAccount} disabled={authLoading} className="min-h-[44px] text-[#B91C1C] underline underline-offset-2 cursor-pointer">
+                Hapus akun
+              </button>
+            )}
+          </div>
         </div>
 
         {/* BGM & Audio Volume Control */}
