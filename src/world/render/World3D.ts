@@ -216,6 +216,11 @@ export class World3D {
     this.wantsAction = true;
   }
 
+  /** Through the player's eyes, except while there is something to watch. */
+  private get eyes() {
+    return this.firstPerson && !this.sim.act;
+  }
+
   toggleView(): boolean {
     this.firstPerson = !this.firstPerson;
     this.pitch = this.firstPerson ? 0.05 : 0.6;
@@ -492,6 +497,7 @@ export class World3D {
     for (let left = Math.min(raw, 0.25); left > 0; left -= 0.05) sim.update(Math.min(left, 0.05));
     this.playEvents();
     this.placeActors(dt);
+    this.actOut(dt);
     this.placeMarks(dt);
     this.moveParticles(dt);
     this.placeCamera(dt);
@@ -538,8 +544,8 @@ export class World3D {
     this.player.group.position.set(px, 0, pz);
     this.player.group.rotation.y = lerpAngle(this.player.group.rotation.y, p.heading, turn);
     this.player.setUmbrella(rainy && sim.bridge.umbrella && !roofOver(sim.map, p.x, p.y));
-    this.player.animate(dt, p.speed);
-    this.player.group.visible = !this.firstPerson;
+    this.player.animate(dt, p.speed, false, sim.act);
+    this.player.group.visible = !this.eyes;
     sim.npcs.forEach((n, i) => {
       const a = this.actors[i];
       if (!a) return;
@@ -554,7 +560,9 @@ export class World3D {
         g.rotation.y = lerpAngle(g.rotation.y, n.heading, turn);
         // Pupils mostly make a run for it; everyone else came prepared
         a.figure.setUmbrella(rainy && !(n.spawn.roams === 'siswa' && i % 3) && !roofOver(sim.map, n.x, n.y));
-        a.figure.animate(dt, n.speed, n.mood === 'impatient');
+        // Pak Joko never lets a pupil exercise alone
+        const along = a.id === 'pak_joko' && sim.act?.gerak.laku === 'olahraga' ? sim.act : null;
+        a.figure.animate(dt, n.speed, n.mood === 'impatient', along);
         a.label.position.set(x, a.figure.height + 0.28 + g.position.y, z);
         // Close to the camera a name would fill the screen, so it stops growing
         const full = (a.label.userData.full ??= a.label.scale.clone()) as THREE.Vector3;
@@ -584,7 +592,7 @@ export class World3D {
     const cx = Math.sin(this.yaw);
     const cz = Math.cos(this.yaw);
     for (const r of this.world?.rooms ?? []) {
-      const open = r === room && !this.firstPerson;
+      const open = r === room && !this.eyes;
       this.fade(r.roof, !open, dt);
       for (const w of r.walls) this.fade(w.group, !open || w.nx * cx + w.nz * cz < 0.3, dt);
     }
@@ -596,6 +604,33 @@ export class World3D {
       }
       pos.needsUpdate = true;
     }
+  }
+
+  private splash = 0;
+
+  /** Water from the shower and the watering can, and the odd snore. */
+  private actOut(dt: number) {
+    const { act, player: p } = this.sim;
+    if (!act || act.phase !== 'lakukan' || act.k < 0.6) return;
+    const { laku } = act.gerak;
+    if (laku !== 'mandi' && laku !== 'siram' && laku !== 'tidur') return;
+    this.splash -= dt;
+    if (this.splash > 0) return;
+    if (laku === 'tidur') {
+      this.splash = 1.5;
+      this.say('Zzz', p.x, p.y + TILE_SIZE, 'rgba(30,58,138,0.9)');
+      return;
+    }
+    this.splash = 0.035;
+    const turn = p.heading + (laku === 'siram' ? Math.sin(act.t * 2) * 0.38 : 0);
+    const reach = laku === 'siram' ? 0.78 : -0.12;
+    const wide = laku === 'siram' ? 0.12 : 0.3;
+    const m = new THREE.Mesh(SPHERE, colorMat(0x7dd3fc));
+    m.scale.set(0.024, 0.075, 0.024);
+    m.position.set(p.x / TILE_SIZE + Math.sin(turn) * reach + (Math.random() - 0.5) * wide, laku === 'siram' ? 0.86 : 1.72, p.y / TILE_SIZE + Math.cos(turn) * reach + (Math.random() - 0.5) * wide);
+    this.scene.add(m);
+    const out = laku === 'siram' ? 0.9 : 0;
+    this.particles.push({ mesh: m, v: new THREE.Vector3(Math.sin(turn) * out, laku === 'siram' ? 0 : -1.5, Math.cos(turn) * out), life: 0.6, spin: 0, floor: 0.04 });
   }
 
   /** Roofs and walls melt away rather than blink out. */
@@ -677,7 +712,7 @@ export class World3D {
       }
     });
     const n = sim.nearest;
-    this.ring.visible = Boolean(n) && !sim.bridge.paused;
+    this.ring.visible = Boolean(n) && !sim.bridge.paused && !sim.act;
     if (n) this.ring.position.set(n.x / TILE_SIZE, 0.08, n.y / TILE_SIZE);
   }
 
@@ -705,17 +740,25 @@ export class World3D {
     const pz = p.y / TILE_SIZE;
     const s = Math.sin(this.yaw);
     const c = Math.cos(this.yaw);
-    if (this.firstPerson) {
+    const { act } = this.sim;
+    const watch = act?.phase === 'lakukan' && act.gerak.di ? act : null;
+    if (watch && watch.t < 2 && !this.pointers.size) {
+      // Come round to see their face, by whichever side is nearer
+      const side = 0.75 * (watch.gerak.di?.sisi ?? (Math.sin(this.yaw - watch.heading) < 0 ? -1 : 1));
+      this.yaw = lerpAngle(this.yaw, watch.heading + side, 1 - Math.exp(-dt * 3.2));
+    }
+    if (this.eyes) {
       this.camera.position.set(px, 1.34, pz);
       this.camera.lookAt(px - s, 1.34 - Math.tan(this.pitch), pz - c);
       return;
     }
-    this.look.lerp(new THREE.Vector3(px, 1.15, pz), 1 - Math.exp(-dt * 13));
+    this.look.lerp(new THREE.Vector3(px, watch ? 0.85 : 1.15, pz), 1 - Math.exp(-dt * 13));
     const room = this.roomAt(px, pz);
     // Indoors, look down into the room; its near walls are gone by then
-    const pitch = room ? Math.max(this.pitch, 0.78) : this.pitch;
-    const flat = Math.cos(pitch) * this.distance;
-    const rise = Math.sin(pitch) * this.distance;
+    const pitch = Math.max(this.pitch, room ? (watch ? 0.62 : 0.78) : 0.22);
+    const distance = watch ? Math.min(this.distance, 5) : this.distance;
+    const flat = Math.cos(pitch) * distance;
+    const rise = Math.sin(pitch) * distance;
     const ax = this.look.x * TILE_SIZE;
     const ay = this.look.z * TILE_SIZE;
     const bx = ax + s * flat * TILE_SIZE;
@@ -733,7 +776,7 @@ export class World3D {
       const ridge = b.wallHeight + Math.min(2.4, Math.min(b.w, b.h) * 0.26) + 0.5;
       test({ x0: (b.x - out) * TILE_SIZE, y0: (b.y - out) * TILE_SIZE, x1: (b.x + b.w + out) * TILE_SIZE, y1: (b.y + b.h + out) * TILE_SIZE, height: 0, wall: true }, ridge);
     }
-    const want = Math.max(1.5, this.distance * free);
+    const want = Math.max(1.5, distance * free);
     this.shownDistance += (want - this.shownDistance) * Math.min(1, dt * (want < this.shownDistance ? 16 : 3.5));
     this.camera.position.set(
       this.look.x + s * Math.cos(pitch) * this.shownDistance,

@@ -1,3 +1,4 @@
+import { RotateCw } from 'lucide-react';
 import {
   Suspense,
   lazy,
@@ -60,6 +61,8 @@ import { BonusReward, Reward } from './components/BonusReward';
 import { QuestLogModal, QuestTab } from './components/QuestLogModal';
 import { UpgradeShopModal } from './components/UpgradeShopModal';
 import { TitleScreen } from './components/TitleScreen';
+import { FRAME, askUpright, isPhone, leaveLandscape, loadLayar, persistLayar } from './utils/layar';
+import { GERAK_BERSAMA, GerakId } from './world/gerak';
 import { VirtualControls } from './components/VirtualControls';
 import {
   ChallengeData,
@@ -80,6 +83,7 @@ import {
 } from './types/game';
 import {
   loadDisplayPreference,
+  playLandscape,
   saveDisplayPreference,
   toggleFullscreenSafe,
   useViewportDisplay,
@@ -425,7 +429,14 @@ const bonusLine = (p: Person, text: string): DialogLine => ({
   text,
 });
 
-export default function App() {
+interface AppProps {
+  /** Go straight on with the save: the player only turned the screen. */
+  lanjut: boolean;
+  /** Draw the game on its side, for a phone that will not turn by itself. */
+  onMendatar: (playing: boolean) => void;
+}
+
+export default function App({ lanjut, onMendatar }: AppProps) {
   const [savedOnDisk, setSavedOnDisk] = useState<GameSaveState | null>(() =>
     loadSaveState()
   );
@@ -488,6 +499,8 @@ export default function App() {
   const feltRef = useRef<{ day: number; time: number } | null>(null);
   const lowRef = useRef<NeedId[]>([]);
   const [warpSeq, setWarpSeq] = useState(0);
+  const [gerak, setGerak] = useState<{ seq: number; id: GerakId } | null>(null);
+  const afterGerak = useRef<{ seq: number; then: (() => void) | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [joinedBoard, setJoinedBoard] = useState(false);
   const [boardVersion, setBoardVersion] = useState(0);
@@ -1106,6 +1119,33 @@ export default function App() {
     }
   };
 
+  const phone = isPhone(window.innerWidth, window.innerHeight, hasTouch);
+  const upright = window.innerHeight > window.innerWidth;
+
+  /** Turn between upright and sideways, keeping the game where it is. */
+  const putarLayar = async () => {
+    const playing = screen === 'PLAYING';
+    // A turn may start the game afresh, so the cloud gets the very latest first
+    const keep = async () => {
+      if (!playing || !authUser || !save) return;
+      await Promise.race([flushCloudSave(authUser.uid, save), new Promise((done) => setTimeout(done, 2000))]);
+    };
+    if (FRAME.framed) {
+      persistLayar(null);
+      await keep();
+      askUpright(playing);
+    } else if (!upright) {
+      persistLayar(null);
+      await leaveLandscape();
+    } else if (await playLandscape()) {
+      persistLayar('kunci');
+    } else {
+      persistLayar('bingkai');
+      await keep();
+      onMendatar(playing);
+    }
+  };
+
   const handleStartNew = (
     name: string,
     uniform: UniformId,
@@ -1113,6 +1153,7 @@ export default function App() {
     gender: PlayerGender
   ) => {
     soundFX.unlock();
+    if (phone && upright && loadLayar() === 'kunci') void playLandscape();
     const fresh = createInitialSaveState(name, uniform, gradeLevel, gender);
     const uid = authUser?.uid ?? null;
     soundFX.setEnabled(fresh.soundEnabled);
@@ -1183,6 +1224,7 @@ export default function App() {
 
   const handleContinue = () => {
     soundFX.unlock();
+    if (phone && upright && loadLayar() === 'kunci') void playLandscape();
     const stored = savedOnDisk ?? loadSaveState(authUser?.uid ?? null);
     if (!stored) return;
     const existing = reconcileStoryStep(stored);
@@ -1193,6 +1235,13 @@ export default function App() {
     setScreen('PLAYING');
     soundFX.playNotification();
   };
+
+  const wantsOn = useRef(lanjut);
+  useEffect(() => {
+    if (!wantsOn.current || !authReady) return;
+    wantsOn.current = false;
+    handleContinue();
+  });
 
   const advanceStoryStep = useCallback(() => {
     if (!save) return;
@@ -1282,6 +1331,20 @@ export default function App() {
     },
     [save, habitLog, updateLog]
   );
+
+  /** Let the player be seen doing something, and only then have its effect. */
+  const lakukan = useCallback((id: GerakId, then: () => void = () => {}) => {
+    const seq = (afterGerak.current?.seq ?? 0) + 1;
+    afterGerak.current = { seq, then };
+    setGerak({ seq, id });
+  }, []);
+
+  const handleGerakSeen = useCallback((seq: number) => {
+    const wait = afterGerak.current;
+    if (wait?.seq !== seq || !wait.then) return;
+    afterGerak.current = { seq, then: null };
+    wait.then();
+  }, []);
 
   /** Spend some minutes and feel the good of it. */
   const care = useCallback(
@@ -1688,20 +1751,20 @@ export default function App() {
           return;
         }
         if (id === 'obj_sofa' || id === 'obj_bangku_sekolah' || id === 'obj_bangku_lapangan') {
-          if (diri.needs.stamina > 92) setNotice('Badanmu masih segar. Lanjutkan kegiatanmu!');
+          if (diri.needs.stamina > 92) setNotice('Kamu duduk santai. Badanmu masih segar, jadi stamina tidak bertambah.');
           else care(REST.minutes, `Kamu duduk ${REST.minutes} menit. Stamina naik ${REST.gives.stamina}.`, (d) => affect(d, REST.gives));
           return;
         }
         if (id === 'obj_kamar_mandi') {
           if (diri.needs.bersih > 90) setNotice('Kamu baru saja mandi. Badanmu masih bersih.');
-          else care(10, diri.items.sabun ? `Segar! Sabun tersisa untuk ${diri.items.sabun - 1} kali mandi.` : 'Kamu mandi tanpa sabun. Beli sabun di Warung Bu Ijah, ya.', bathe);
+          else lakukan('mandi', () => care(10, diri.items.sabun ? `Segar! Sabun tersisa untuk ${diri.items.sabun - 1} kali mandi.` : 'Kamu mandi tanpa sabun. Beli sabun di Warung Bu Ijah, ya.', bathe));
           return;
         }
         if (id === 'obj_dispenser') {
           const { price } = GOALS.find((g) => g.id === 'botol')!;
           if (!diri.owned.includes('botol')) setNotice(`Kamu belum punya botol minum. Tabung Rp${price.toLocaleString('id-ID')} di celengan untuk membelinya.`);
           else if (diri.needs.minum > 92) setNotice('Botolmu masih penuh.');
-          else care(1, 'Botolmu terisi penuh, gratis. Minum naik 50.', (d) => affect(d, { minum: 50 }));
+          else lakukan('minum', () => care(1, 'Botolmu terisi penuh, gratis. Minum naik 50.', (d) => affect(d, { minum: 50 })));
           return;
         }
         if (id === 'obj_meja_makan') {
@@ -1717,9 +1780,9 @@ export default function App() {
                 run: () => openChallenge(HABIT_JOBS.obj_meja_makan!(grade), false),
               },
               ...(hot
-                ? [{ label: 'Langsung makan', about: 'Mengenyangkan, tetapi tidak tercatat di jurnal.', run: () => care(15, `Nikmat! Kamu sudah ${hot}.`, (d) => affect(markToday(d, hot), HOME_MEAL)) }]
+                ? [{ label: 'Langsung makan', about: 'Mengenyangkan, tetapi tidak tercatat di jurnal.', run: () => lakukan('makan_rumah', () => care(15, `Nikmat! Kamu sudah ${hot}.`, (d) => affect(markToday(d, hot), HOME_MEAL))) }]
                 : []),
-              { label: 'Minum air putih', about: 'Gratis di rumah. Minum naik 50.', run: () => care(1, 'Segelas besar air putih. Minum naik 50.', (d) => affect(d, { minum: 50 })) },
+              { label: 'Minum air putih', about: 'Gratis di rumah. Minum naik 50.', run: () => lakukan('minum_rumah', () => care(1, 'Segelas besar air putih. Minum naik 50.', (d) => affect(d, { minum: 50 }))) },
             ],
           });
           return;
@@ -1749,7 +1812,9 @@ export default function App() {
         }
         const habitJob = HABIT_JOBS[id];
         if (habitJob) {
-          openChallenge(habitJob(grade), false);
+          const bersama = GERAK_BERSAMA[id];
+          if (bersama) lakukan(bersama, () => openChallenge(habitJob(grade), false));
+          else openChallenge(habitJob(grade), false);
           return;
         }
 
@@ -1985,6 +2050,12 @@ export default function App() {
     if (!save || !buy(diri, shop, cart)) return;
     updateDiri((d) => buy(d, shop, cart) ?? d);
     setShopOpen(null);
+    const treats = SHOPS[shop].items.filter((i) => cart[i.id] && i.pos === 'makan');
+    if (treats.length) {
+      const food = treats.some((i) => i.gives?.kenyang);
+      if (shop === 'kantin') lakukan(food ? 'makan_kantin' : 'minum_kantin');
+      else lakukan(food ? 'jajan' : 'minum');
+    }
     soundFX.playSuccess();
     setNotice(firstTry ? 'Hitunganmu tepat! +100 poin numerasi.' : 'Belanja selesai. +40 poin numerasi.');
     setSave((prev) => {
@@ -2347,6 +2418,7 @@ export default function App() {
       deliveryAnimSeq,
       coinBurstSeq,
       warpSeq,
+      gerak,
       tired,
       weather,
       umbrella: diri.owned.includes('payung'),
@@ -2362,6 +2434,7 @@ export default function App() {
     deliveryAnimSeq,
     coinBurstSeq,
     warpSeq,
+    gerak,
     guide,
     lessonTarget,
     tired,
@@ -2387,6 +2460,8 @@ export default function App() {
         displayPreference={displayPreference}
         displayDevice={displayDevice}
         hasTouch={hasTouch}
+        framed={FRAME.framed}
+        onPutar={() => void putarLayar()}
         isFullscreen={isFullscreen}
         onToggleFullscreen={() => {
           void handleToggleFullscreen();
@@ -2427,6 +2502,7 @@ export default function App() {
           onPlayerMove={handlePlayerMove}
           onDeliveryAnimPlayed={handleDeliveryAnimPlayed}
           onCustomerWalkout={handleCustomerWalkout}
+          onGerakSeen={handleGerakSeen}
         />
       </Suspense>
 
@@ -2554,7 +2630,7 @@ export default function App() {
       )}
 
       {notice && !isOverlayPaused && (
-        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-44 sm:bottom-24 z-20 flex justify-center px-4">
+        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-44 sm:bottom-24 [@media(max-height:480px)]:bottom-5 [@media(max-height:480px)]:px-48 z-20 flex justify-center px-4">
           <p className="max-w-md rounded-xl bg-[#0F766E] text-white text-sm font-bold px-4 py-2.5 shadow-lg text-center">{notice}</p>
         </div>
       )}
@@ -2620,6 +2696,17 @@ export default function App() {
             <span>{nearest.actionLabel}</span>
           </button>
         </div>
+      )}
+
+      {phone && upright && !isOverlayPaused && (
+        <button
+          type="button"
+          onClick={() => void putarLayar()}
+          className="absolute left-3 top-[calc(50%+52px)] z-20 min-h-[44px] rounded-xl border-2 border-[#FFFBF2]/80 bg-[#0F766E]/90 px-3 text-[#FFFBF2] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+        >
+          <RotateCw className="w-4 h-4" aria-hidden="true" />
+          Mendatar
+        </button>
       )}
 
       {/* Mobile / Tablet / IFP Virtual Controls */}
@@ -2740,6 +2827,11 @@ export default function App() {
         displayPreference={displayPreference}
         displayDevice={displayDevice}
         isFullscreen={isFullscreen}
+        layar={!phone || (!upright && !FRAME.framed && !isFullscreen) ? null : upright ? 'Tegak' : 'Mendatar'}
+        onPutar={() => {
+          setMenuOpen(false);
+          void putarLayar();
+        }}
         onGoogleSignIn={() => {
           void handleGoogleSignIn();
         }}
