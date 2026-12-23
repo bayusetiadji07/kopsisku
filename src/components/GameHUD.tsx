@@ -9,6 +9,7 @@ import {
   TimePhase,
 } from '../types/game';
 import { Diri, NEEDS } from '../utils/needs';
+import { Spot } from '../utils/panduan';
 import { formatRupiah } from '../utils/storage';
 import {
   SHELF_LABELS,
@@ -18,6 +19,7 @@ import {
 } from '../utils/shopStock';
 import { WEATHER_LABEL, Weather } from '../utils/weather';
 import { MiniMap, SimRef } from './MiniMap';
+import { PanduanCard } from './PanduanCard';
 import { StudentFacePortrait } from './TitleArtwork';
 import { LOW, NEED_ICON, needColor } from './needIcons';
 
@@ -46,6 +48,9 @@ interface GameHUDProps {
   bonusTask: string | null;
   bonusOpen: number;
   activeStep: QuestStep | null;
+  /** The first day's lesson, in place of the quest. */
+  panduan: { no: number; total: number; title: string; how: string; spot?: Spot } | null;
+  onHidePanduan: () => void;
   storyCompleted: boolean;
   displayDevice: ResolvedDevice;
   isCompactHeight: boolean;
@@ -93,7 +98,10 @@ function NeedRing({ id, label, value, size }: { id: (typeof NEEDS)[number]['id']
   );
 }
 
-function HudButton({ icon: Icon, label, badge, tint, wide, big, onClick, aria }: {
+/** Drawn round whatever the guide is talking about. */
+const LIT = 'ring-4 ring-[#F59E0B]';
+
+function HudButton({ icon: Icon, label, badge, tint, wide, big, onClick, aria, lit }: {
   icon: LucideIcon;
   label: string;
   badge?: string;
@@ -102,6 +110,7 @@ function HudButton({ icon: Icon, label, badge, tint, wide, big, onClick, aria }:
   big: boolean;
   onClick: () => void;
   aria?: string;
+  lit?: boolean;
 }) {
   return (
     <button
@@ -111,7 +120,7 @@ function HudButton({ icon: Icon, label, badge, tint, wide, big, onClick, aria }:
       aria-label={aria ?? label}
       className={`relative rounded-xl bg-[#FFFBF2]/95 hover:bg-[#FEF3C7] border border-[#3E2723] text-[#2C1E18] font-bold flex items-center shadow-sm transition-colors cursor-pointer ${
         big ? 'min-h-[52px] text-base' : 'min-h-[44px] text-sm'
-      } ${wide ? 'w-full px-3 gap-2.5' : 'min-w-[44px] justify-center'}`}
+      } ${wide ? 'w-full px-3 gap-2.5' : 'min-w-[44px] justify-center'} ${lit ? LIT : ''}`}
     >
       <Icon className={`${big ? 'w-6 h-6' : 'w-5 h-5'} shrink-0`} style={{ color: tint }} />
       {wide && <span className="flex-1 text-left">{label}</span>}
@@ -152,6 +161,8 @@ export function GameHUD({
   bonusTask,
   bonusOpen,
   activeStep,
+  panduan,
+  onHidePanduan,
   storyCompleted,
   displayDevice,
   isCompactHeight,
@@ -182,7 +193,7 @@ export function GameHUD({
 
   const buttons = (
     <>
-      <HudButton icon={BookOpen} label="Misi" badge={bonusOpen ? (wide ? `${bonusOpen} bonus` : `${bonusOpen}`) : undefined} tint="#B45309" wide={wide} big={isIfp} onClick={onOpenQuestLog} aria={`Buku misi dan rekap${bonusOpen ? `, ${bonusOpen} misi bonus tersedia` : ''}`} />
+      <HudButton icon={BookOpen} label="Misi" badge={bonusOpen ? (wide ? `${bonusOpen} bonus` : `${bonusOpen}`) : undefined} tint="#B45309" wide={wide} big={isIfp} onClick={onOpenQuestLog} aria={`Buku misi dan rekap${bonusOpen ? `, ${bonusOpen} misi bonus tersedia` : ''}`} lit={panduan?.spot === 'misi'} />
       <HudButton icon={HeartPulse} label="Kebiasaan" badge={`${habitsDone}/7`} tint="#0F766E" wide={wide} big={isIfp} onClick={onOpenJournal} aria={`Jurnal 7 Kebiasaan, ${habitsDone} dari 7 selesai`} />
       <HudButton icon={Store} label="Kembangkan" tint="#1D4ED8" wide={wide} big={isIfp} onClick={onOpenUpgradeShop} aria="Kembangkan koperasi" />
       <HudButton icon={Menu} label="Menu" tint="#5D473A" wide={wide} big={isIfp} onClick={onOpenMenu} />
@@ -198,7 +209,7 @@ export function GameHUD({
           onClick={onOpenDiri}
           title="Kondisi dan uang saku"
           aria-label={`Kondisi dan uang saku. Dompet ${formatRupiah(diri.dompet)}`}
-          className={`pointer-events-auto flex items-center rounded-2xl bg-[#FFFBF2]/95 hover:bg-[#FFFBF2] border border-[#3E2723] shadow-md text-left text-[#2C1E18] cursor-pointer ${small ? 'gap-2 p-1.5 pr-2.5' : 'gap-3 p-2 pr-4'}`}
+          className={`pointer-events-auto flex items-center rounded-2xl bg-[#FFFBF2]/95 hover:bg-[#FFFBF2] border border-[#3E2723] shadow-md text-left text-[#2C1E18] cursor-pointer ${small ? 'gap-2 p-1.5 pr-2.5' : 'gap-3 p-2 pr-4'} ${panduan?.spot === 'diri' ? LIT : ''}`}
         >
           <StudentFacePortrait uniform={profile.uniform} gender={profile.gender} size={small ? 46 : isIfp ? 76 : 62} />
           <span className="min-w-0">
@@ -224,7 +235,7 @@ export function GameHUD({
         <div
           className={`pointer-events-auto rounded-xl bg-[#FFFBF2]/95 border border-[#3E2723] shadow-sm flex items-center ${
             isIfp ? 'px-4 py-2 gap-4 text-base' : small ? 'px-2.5 py-1 gap-2.5 text-xs' : 'px-3 py-1.5 gap-3.5 text-sm'
-          } ${small ? '' : 'xl:absolute xl:left-1/2 xl:-translate-x-1/2'}`}
+          } ${small ? '' : 'xl:absolute xl:left-1/2 xl:-translate-x-1/2'} ${panduan?.spot === 'koperasi' ? LIT : ''}`}
         >
           <Fact color="#0F766E" title="Kas koperasi">Kas {formatRupiah(cash)}</Fact>
           <Fact color="#B45309" title={`Kepuasan pembeli. Pendapatan dikali ${satisfactionMultiplier(satisfaction).toFixed(2)}`}>
@@ -239,7 +250,9 @@ export function GameHUD({
         </div>
 
         {/* Tujuan sekarang */}
-        <button
+        {panduan ? (
+          <PanduanCard key={panduan.no} {...panduan} small={small} isIfp={isIfp} onHide={onHidePanduan} />
+        ) : <button
           type="button"
           onClick={onOpenQuestLog}
           className={`pointer-events-auto min-w-0 rounded-xl bg-[#2C1E18]/90 hover:bg-[#2C1E18] text-[#FFFBF2] text-left shadow-sm transition-colors cursor-pointer ${
@@ -259,7 +272,7 @@ export function GameHUD({
           {bonusTask && !guideLabel && (
             <span className={`block font-semibold leading-snug text-[#FDE68A] line-clamp-1 ${isIfp ? 'text-sm' : 'text-xs'}`}>Bonus: {bonusTask}</span>
           )}
-        </button>
+        </button>}
       </div>
 
       {/* Kanan: peta, jam, dan tombol */}

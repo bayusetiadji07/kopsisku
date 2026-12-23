@@ -26,6 +26,8 @@ import { NumberPad } from './NumberPad';
 import { ShelfPicker } from './ShelfPicker';
 
 interface StepChallengePanelProps {
+  /** Said once, over the first sheet a newcomer opens. */
+  tip?: string;
   challenge: ChallengeData;
   displayDevice?: ResolvedDevice;
   onChallengeComplete: (benar: boolean, meta?: ChallengeOutcomeMeta) => void;
@@ -54,6 +56,7 @@ const FRESH: StepRecord = { hintLevel: 0, wrongAttempts: 0 };
 export function StepChallengePanel({
   challenge,
   displayDevice = 'desktop',
+  tip,
   onChallengeComplete,
   onWrongAttempt,
   onClose,
@@ -242,6 +245,8 @@ export function StepChallengePanel({
             );
           })}
         </ol>
+
+        {tip && index === 0 && <p className="mt-3 rounded-xl bg-[#FEF3C7] border border-[#F59E0B]/60 px-3 py-2 text-xs sm:text-sm font-medium text-[#92400E]">{tip}</p>}
 
         {/* Side by side on a laptop: the figures stay in view while answering */}
         <div className="step-cols lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
