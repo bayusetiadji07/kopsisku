@@ -11,6 +11,7 @@ import {
 import { BonusLog, BonusMission, bonusDone } from '../utils/bonus';
 import { Conduct, decided } from '../utils/conduct';
 import { Nilai } from '../utils/incidents';
+import { SPRINTS, SprintLog } from '../utils/sprint';
 import { downloadRekapCSV, formatRupiah } from '../utils/storage';
 import { BonusList } from './BonusList';
 
@@ -22,6 +23,7 @@ interface QuestLogModalProps {
   literasi: { asked: number; firstTry: number };
   bonus: BonusLog;
   conduct: Conduct;
+  sprints: SprintLog;
   onGuideBonus: (m: BonusMission) => void;
   onDropBonus: () => void;
   displayDevice?: ResolvedDevice;
@@ -49,6 +51,7 @@ export function QuestLogModal({
   literasi,
   bonus,
   conduct,
+  sprints,
   onGuideBonus,
   onDropBonus,
   displayDevice = 'desktop',
@@ -303,6 +306,22 @@ export function QuestLogModal({
                 </tbody>
               </table>
             </div>
+
+            <section className="p-4 rounded-xl bg-white border border-[#E5D3B3]">
+              <h3 className="text-sm font-bold">Rekor Hitung Cepat</h3>
+              {sprints.rounds === 0 ? (
+                <p className="mt-1 text-sm text-[#6D5647]">Belum pernah main. Papannya ada di halaman, di sebelah koperasi.</p>
+              ) : (
+                <dl className="mt-2 grid grid-cols-3 gap-2 text-center">
+                  {SPRINTS.map((s) => (
+                    <div key={s.id} className="rounded-lg bg-[#FAF5EB] px-1.5 py-2">
+                      <dt className="text-xs text-[#5D473A]">{s.title}</dt>
+                      <dd className="font-mono-num text-lg font-bold text-[#0F766E]">{sprints.best[s.id] ?? '-'}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </section>
 
             <section className="p-4 rounded-xl bg-white border border-[#E5D3B3]">
               <h3 className="text-sm font-bold">Sikap saat ada kejadian</h3>

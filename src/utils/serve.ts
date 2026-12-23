@@ -11,7 +11,7 @@ import { formatRupiah as rp } from './storage';
  * The riddles in GOODS are about this list only, so a new article must not
  * make an old riddle fit two things.
  */
-interface Good extends ShelfItem {
+export interface Good extends ShelfItem {
   /** Ways to ask for it without naming it. */
   clues: string[];
 }

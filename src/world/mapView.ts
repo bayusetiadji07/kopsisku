@@ -78,6 +78,7 @@ export const PLACES: Record<MapId, Place[]> = {
     { id: 'obj_pojok_baca', label: 'Perpustakaan', x: 54, y: 6.5 },
     { id: 'npc_bu_nila', label: 'Kelas', x: 6, y: 14.5 },
     { id: 'obj_bangku_sekolah', label: 'Halaman', x: 18, y: 16 },
+    { id: 'obj_papan_hitung', label: 'Hitung cepat', x: 25.5, y: 11.2 },
     { id: 'npc_bu_ijah', label: 'Warung', x: 10, y: 33 },
     { id: 'npc_bang_jali', label: 'Pasar', x: 51, y: 36 },
     { id: 'obj_kasur', label: 'Rumah', x: 10.5, y: 55.5 },
