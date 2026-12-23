@@ -83,6 +83,15 @@ function propModel(p: Prop): Batch {
         b.box(0xfef3c7, 0.62, 0.05, 0.01, -0.42, 1.8 - r * 0.22, 0.07).box(0xfcd34d, 0.38, 0.05, 0.01, 0.5, 1.8 - r * 0.22, 0.07);
       }
       break;
+    case 'quiz_board':
+      // papan tulis hijau bertiang, dengan jam dan tanda hitung dari kapur
+      for (const x of [-w / 2 + 0.08, w / 2 - 0.08]) b.box(WOOD_DARK, 0.1, 2.1, 0.1, x, 1.05, 0);
+      b.box(WOOD, w, 1.15, 0.08, 0, 1.4, 0).box(0x14532d, w - 0.16, 0.99, 0.03, 0, 1.4, 0.05).box(0xf59e0b, w + 0.14, 0.1, 0.3, 0, 2.12, 0.04)
+        .add(CYL, 0xfffbeb, -0.52, 1.42, 0.075, 0, [0.27, 0.02, 0.27], Math.PI / 2).box(0x1f2937, 0.03, 0.18, 0.012, -0.52, 1.5, 0.095).box(0xdc2626, 0.13, 0.03, 0.012, -0.46, 1.42, 0.095)
+        .box(0xfef3c7, 0.26, 0.05, 0.012, 0.1, 1.6, 0.07).box(0xfef3c7, 0.05, 0.26, 0.012, 0.1, 1.6, 0.07)
+        .box(0xfef3c7, 0.26, 0.05, 0.012, 0.58, 1.6, 0.07)
+        .box(0xfcd34d, 0.26, 0.05, 0.012, 0.1, 1.24, 0.07).box(0xfcd34d, 0.26, 0.05, 0.012, 0.1, 1.13, 0.07).box(0xfcd34d, 0.3, 0.05, 0.012, 0.58, 1.18, 0.07);
+      break;
     case 'shelf':
       b.box(WOOD_DARK, w, 1.85, 0.05, 0, 0.93, -d / 2 + 0.03);
       for (const x of [-w / 2 + 0.05, w / 2 - 0.05]) b.box(WOOD, 0.09, 1.9, d, x, 0.95, 0);

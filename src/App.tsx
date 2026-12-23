@@ -49,6 +49,7 @@ import { MapModal } from './components/MiniMap';
 import { ChapterCutscene } from './components/ChapterCutscene';
 import { DialogBox } from './components/DialogBox';
 import { StepChallengePanel } from './components/StepChallengePanel';
+import { SprintModal } from './components/SprintModal';
 import { EndingScreenModal } from './components/EndingScreenModal';
 import { GameHUD } from './components/GameHUD';
 import { HabitJournalModal, NightModal } from './components/HabitJournalModal';
@@ -174,6 +175,7 @@ import {
   persistConduct,
   settleConduct,
 } from './utils/conduct';
+import { EMPTY_SPRINT, SprintId, SprintLog, clearSprint, finishSprint, loadSprint, persistSprint } from './utils/sprint';
 import { INCIDENTS, Incident, NILAI_SCORE, Option } from './utils/incidents';
 import { generateAmanah } from './utils/habitChallenges';
 import {
@@ -392,6 +394,8 @@ export default function App() {
   /** A buyer waiting to hear whether they may owe the rest. */
   const [credit, setCredit] = useState<(CreditAsk & { goods: ShelfStock }) | null>(null);
   const [debtsOpen, setDebtsOpen] = useState(false);
+  const [sprints, setSprints] = useState<SprintLog>(EMPTY_SPRINT);
+  const [sprintOpen, setSprintOpen] = useState(false);
   const [conduct, setConduct] = useState<Conduct>(EMPTY_CONDUCT);
   /** What is happening now: its sums come first, the choice after. */
   const incidentRef = useRef<Incident | null>(null);
@@ -681,6 +685,7 @@ export default function App() {
     setBonus(loadBonus(uid));
     setDebts(loadDebts(uid));
     setConduct(loadConduct(uid));
+    setSprints(loadSprint(uid));
     setDiri(loadDiri(uid, latestSaveRef.current?.day ?? 1));
   }, [playing, authUser]);
 
@@ -833,6 +838,7 @@ export default function App() {
       reward ||
       credit ||
       debtsOpen ||
+      sprintOpen ||
       dawn ||
       upgradeShopOpen ||
       menuOpen ||
@@ -1029,6 +1035,8 @@ export default function App() {
     setDebts(EMPTY_BOOK);
     clearConduct(uid);
     setConduct(EMPTY_CONDUCT);
+    clearSprint(uid);
+    setSprints(EMPTY_SPRINT);
     incidentRef.current = null;
     setCredit(null);
     setDebtsOpen(false);
@@ -1267,6 +1275,18 @@ export default function App() {
       { speakerId: speaker, speakerName: name, speakerRole: role, expression, text: option.says },
       { speakerId: 'bu_rahma', speakerName: 'Bu Rahma', speakerRole: 'Pembina Koperasi', expression, text: `${score ? `+${score} skor. ` : ''}${option.rahma}` },
     ]);
+  };
+
+  /** A round on the quick-sum board: five minutes of the day, and score for stars not yet earned today. */
+  const endSprint = (id: SprintId, result: { right: number; wrong: number; timed: boolean }) => {
+    const { log, ...outcome } = finishSprint(sprints, id, save?.day ?? 1, result);
+    setSprints(log);
+    persistSprint(log, authUser?.uid ?? null);
+    updateDiri((d) => affect(d, { ceria: 4 }));
+    setSave((prev) => (prev ? { ...prev, numeracyPoints: prev.numeracyPoints + outcome.score, timeMinutes: spend(prev.timeMinutes, 5) } : prev));
+    if (outcome.stars) soundFX.playSuccess();
+    else soundFX.playNotification();
+    return outcome;
   };
 
   const guideBonus = (m: BonusMission) => {
@@ -1512,6 +1532,10 @@ export default function App() {
           );
           return;
         }
+        if (id === 'obj_papan_hitung') {
+          setSprintOpen(true);
+          return;
+        }
         if (id === 'obj_buku_utang') {
           setDebtsOpen(true);
           return;
@@ -1608,7 +1632,7 @@ export default function App() {
               speakerName: 'Dimas',
               speakerRole: 'Ketua OSIS',
               expression: 'happy',
-              text: `Halo ${save.profile.name}! OSIS selalu siap dukung koperasi sekolah. ${hintLine}`,
+              text: `Halo ${save.profile.name}! OSIS baru memasang Papan Hitung Cepat di sebelah koperasi. Berani pecahkan rekormu? ${hintLine}`,
             },
           ]);
         }
@@ -1967,6 +1991,8 @@ export default function App() {
     setDebts(EMPTY_BOOK);
     clearConduct(uid);
     setConduct(EMPTY_CONDUCT);
+    clearSprint(uid);
+    setSprints(EMPTY_SPRINT);
     incidentRef.current = null;
     setCredit(null);
     setDebtsOpen(false);
@@ -2161,6 +2187,18 @@ export default function App() {
       )}
 
       {credit && save && <CreditModal ask={credit} book={debts} day={save.day} displayDevice={displayDevice} onDecide={decideCredit} />}
+      {sprintOpen && save && (
+        <SprintModal
+          log={sprints}
+          grade={save.profile.gradeLevel}
+          day={save.day}
+          calmFirst={!save.queueTimerEnabled}
+          displayDevice={displayDevice}
+          onFinish={endSprint}
+          onClose={() => setSprintOpen(false)}
+        />
+      )}
+
       {debtsOpen && save && (
         <DebtBookModal
           book={debts}
@@ -2344,6 +2382,7 @@ export default function App() {
         literasi={habitLog.literasi}
         bonus={bonus}
         conduct={conduct}
+        sprints={sprints}
         onGuideBonus={guideBonus}
         onDropBonus={() => {
           updateBonus(dropBonus(bonus));

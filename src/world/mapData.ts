@@ -100,7 +100,8 @@ export type PropKind =
   | 'wall_shelf'
   | 'planter'
   | 'bunting'
-  | 'trophy';
+  | 'trophy'
+  | 'quiz_board';
 
 /** What the co-op has bought, and the stage it has reached. */
 export type Fittings = Record<'rak' | 'kulkas' | 'etalase' | 'gudang' | 'stage', number>;
@@ -165,6 +166,7 @@ export const PROP_SIZE: Partial<
   island: { w: 1.6, d: 0.8, h: 1 },
   planter: { w: 0.6, d: 0.6, h: 0.9 },
   trophy: { w: 0.6, d: 0.6, h: 1.4 },
+  quiz_board: { w: 1.9, d: 0.2, h: 2.1 },
 };
 
 export interface NpcSpawn {
@@ -406,6 +408,7 @@ export const SCHOOL_MAP: WorldMap = {
     { kind: 'ledger_desk', x: 57.6, y: 5.2 },
     // Halaman
     { kind: 'flagpole', x: 18, y: 11.2 },
+    { kind: 'quiz_board', x: 23.2, y: 10.4 },
     { kind: 'hoop', x: 12.6, y: 16 }, { kind: 'hoop', x: 23.4, y: 16, turn: 2 },
     { kind: 'bench', x: 11.5, y: 13.5, turn: 3 }, { kind: 'bench', x: 11.5, y: 18.2, turn: 3 },
     { kind: 'bench', x: 24.4, y: 12.8, turn: 1 }, { kind: 'bench', x: 24.4, y: 19, turn: 1 },
@@ -572,6 +575,7 @@ export const SCHOOL_MAP: WorldMap = {
     { id: 'obj_sofa', label: 'Sofa', action: 'Istirahat di Sofa', x: 5.2, y: 52.7 },
     { id: 'obj_kamar_mandi', label: 'Kamar Mandi', action: 'Mandi', x: 16.6, y: 58.1 },
     { id: 'obj_dispenser', label: 'Dispenser Air', action: 'Isi Air Minum', x: 34.2, y: 3.5 },
+    { id: 'obj_papan_hitung', label: 'Papan Hitung Cepat', action: 'Main Hitung Cepat', x: 23, y: 11.1 },
     { id: 'obj_bangku_sekolah', label: 'Bangku Halaman', action: 'Duduk Istirahat', x: 23.7, y: 12.8 },
     { id: 'obj_bangku_lapangan', label: 'Bangku Lapangan', action: 'Duduk Istirahat', x: 44.7, y: 57 },
     { id: 'portal_to_wholesale', label: 'Jalan ke Toko Grosir Pak Darto', action: 'Ke Toko Pak Darto', x: 60.4, y: 15.5 },
