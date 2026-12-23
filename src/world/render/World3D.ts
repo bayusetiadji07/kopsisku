@@ -45,8 +45,8 @@ interface Actor {
   figure: Figure | Critter;
   label: THREE.Sprite;
   moods: Record<QueueMood, THREE.Sprite> | null;
-  /** Floats over someone with a favour to ask. */
-  ask: THREE.Sprite | null;
+  /** Float over someone with a story to go on with, or a favour to ask. */
+  asks: { tellers: THREE.Sprite; askers: THREE.Sprite } | null;
 }
 
 interface Particle {
@@ -369,9 +369,9 @@ export class World3D {
         this.scene.remove(s);
         disposeSprite(s);
       }
-      if (a.ask) {
-        this.scene.remove(a.ask);
-        disposeSprite(a.ask);
+      for (const s of Object.values(a.asks ?? {})) {
+        this.scene.remove(s);
+        disposeSprite(s);
       }
     }
     const { sim } = this;
@@ -399,12 +399,17 @@ export class World3D {
           this.scene.add(s);
         }
       }
-      const ask = n.spawn.interactId ? labelSprite('! Misi bonus', { bg: 'rgba(251,191,36,0.96)', fg: '#2C1E18', height: 0.4 }) : null;
-      if (ask) {
-        ask.visible = false;
-        this.scene.add(ask);
+      const asks = n.spawn.interactId
+        ? {
+            tellers: labelSprite('! Cerita', { bg: 'rgba(15,118,110,0.96)', fg: '#FFFFFF', height: 0.4 }),
+            askers: labelSprite('! Misi bonus', { bg: 'rgba(251,191,36,0.96)', fg: '#2C1E18', height: 0.4 }),
+          }
+        : null;
+      for (const s of Object.values(asks ?? {})) {
+        s.visible = false;
+        this.scene.add(s);
       }
-      return { id: n.spawn.id, figure, label, moods, ask };
+      return { id: n.spawn.id, figure, label, moods, asks };
     });
     // Face into the map from whichever way the player came in
     this.world.setNight(this.night);
@@ -560,14 +565,18 @@ export class World3D {
         s.visible = n.mood === m && far < 18;
         s.position.set(x, a.figure.height + 0.74 + Math.sin(this.time * 3 + i) * 0.04, z);
       }
-      if (a.ask) {
+      if (a.asks) {
         const { interactId } = n.spawn;
         // The quest gem already stands over whoever the arrow leads to
-        a.ask.visible = far < 26 && !n.absent && interactId !== sim.bridge.activeTargetId && Boolean(sim.bridge.askers?.includes(interactId!));
-        if (a.ask.visible) {
-          a.ask.position.set(x, a.figure.height + 0.7 + Math.sin(this.time * 2.4 + i) * 0.05, z);
-          const full = (a.ask.userData.full ??= a.ask.scale.clone()) as THREE.Vector3;
-          a.ask.scale.copy(full).multiplyScalar(Math.min(1.25, Math.max(0.3, a.ask.position.distanceTo(this.camera.position) / 7)));
+        let free = far < 26 && !n.absent && interactId !== sim.bridge.activeTargetId;
+        for (const kind of ['tellers', 'askers'] as const) {
+          const s = a.asks[kind];
+          s.visible = free && Boolean(sim.bridge[kind]?.includes(interactId!));
+          if (!s.visible) continue;
+          free = false;
+          s.position.set(x, a.figure.height + 0.7 + Math.sin(this.time * 2.4 + i) * 0.05, z);
+          const full = (s.userData.full ??= s.scale.clone()) as THREE.Vector3;
+          s.scale.copy(full).multiplyScalar(Math.min(1.25, Math.max(0.3, s.position.distanceTo(this.camera.position) / 7)));
         }
       }
     });

@@ -55,6 +55,8 @@ export interface WorldBridge {
   activeTargetMap: MapId | null;
   /** People with a favour to ask. */
   askers?: InteractableType[];
+  /** People whose own story is ready to go on. */
+  tellers?: InteractableType[];
   paused: boolean;
   queueTimerEnabled: boolean;
   cashierFeedbackSeq: number;

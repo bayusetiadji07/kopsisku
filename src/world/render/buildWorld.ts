@@ -119,6 +119,37 @@ function propModel(p: Prop): Batch {
       }
       b.add(CYL, 0x22c55e, 0, 0.95, -0.05, 0, [0.055, 0.18, 0.055]).box(0x0f766e, 0.5, 0.18, 0.02, 0, 1.18, -d / 2 + 0.065);
       break;
+    case 'juice_bar':
+      // meja kecil dengan blender, gelas, dan buah
+      b.add(rounded(w, 0.86, d, 0.04), 0xf97316, 0, 0.43, 0).box(0xfff7ed, w + 0.08, 0.06, d + 0.08, 0, 0.89, 0).box(0xfde68a, w - 0.3, 0.3, 0.02, 0, 0.5, d / 2 + 0.01);
+      b.add(CYL, 0x334155, -0.35, 1, 0, 0, [0.12, 0.16, 0.12]).add(new THREE.CylinderGeometry(0.12, 0.08, 0.3, 16), 0xf472b6, -0.35, 1.23, 0).add(CYL, 0x334155, -0.35, 1.4, 0, 0, [0.12, 0.05, 0.12]);
+      for (const [x, c] of [[0, 0xfb7185], [0.18, 0xfacc15], [0.36, 0x4ade80]]) b.add(new THREE.CylinderGeometry(0.06, 0.045, 0.2, 12), c, x, 1.02, 0.12);
+      for (const [x, c] of [[0.1, 0xf97316], [0.26, 0xef4444], [0.44, 0xfacc15]]) b.add(SPHERE, c, x, 1, -0.13, 0, 0.08);
+      break;
+    case 'fruit_cart':
+      // gerobak beratap Bang Jali, penuh pisang
+      b.add(rounded(1.5, 0.5, 0.8, 0.05), 0x16a34a, 0, 0.72, 0).box(0xfef3c7, 1.2, 0.26, 0.02, 0, 0.74, 0.41);
+      for (const x of [-0.7, 0.7]) for (const z of [-0.34, 0.34]) b.box(0xf8fafc, 0.05, 0.95, 0.05, x, 1.42, z);
+      for (let i = 0; i < 6; i++) b.box(i % 2 ? 0xfffbeb : 0xfacc15, 0.3, 0.07, 1.05, -0.75 + i * 0.3, 1.92, 0);
+      for (const x of [-0.45, 0, 0.45]) for (let i = 0; i < 4; i++) b.add(new THREE.TorusGeometry(0.16, 0.042, 6, 12, 2.2).rotateX(-Math.PI / 2).rotateY(0.4), 0xfacc15, x, 1.02, -0.2 + i * 0.13);
+      for (const x of [-0.45, 0.45]) b.add(new THREE.TorusGeometry(0.28, 0.05, 6, 18), 0x1f2937, x, 0.33, 0.44);
+      break;
+    case 'notice':
+      // papan lipat: tas kain mendapat potongan
+      for (const x of [-0.42, 0.42]) b.box(WOOD_DARK, 0.06, 1.35, 0.06, x, 0.68, 0);
+      b.box(0x166534, 0.86, 0.86, 0.05, 0, 0.9, 0).box(0xfffbeb, 0.74, 0.74, 0.02, 0, 0.9, 0.035);
+      b.box(0x22c55e, 0.32, 0.3, 0.02, 0, 0.98, 0.05).add(new THREE.TorusGeometry(0.09, 0.018, 6, 14, Math.PI), 0x166534, 0, 1.13, 0.05);
+      for (const [y, l] of [[0.72, 0.56], [0.62, 0.4]]) b.box(0x92400e, l, 0.045, 0.02, 0, y, 0.05);
+      break;
+    case 'bag_rack':
+      // tas kain pinjaman tergantung berjajar
+      for (const x of [-0.56, 0.56]) b.box(WOOD_DARK, 0.07, 1.5, 0.07, x, 0.75, 0).box(WOOD_DARK, 0.09, 0.06, 0.4, x, 0.03, 0);
+      b.box(WOOD, 1.24, 0.08, 0.08, 0, 1.46, 0);
+      [0x22c55e, 0xf59e0b, 0x38bdf8, 0xf472b6].forEach((c, i) => {
+        const x = -0.39 + i * 0.26;
+        b.add(rounded(0.22, 0.4, 0.1, 0.03), c, x, 0.98, 0.02).add(new THREE.TorusGeometry(0.07, 0.014, 6, 14, Math.PI).scale(1, 2.6, 1), c, x, 1.18, 0.02);
+      });
+      break;
     case 'shelf':
       b.box(WOOD_DARK, w, 1.85, 0.05, 0, 0.93, -d / 2 + 0.03);
       for (const x of [-w / 2 + 0.05, w / 2 - 0.05]) b.box(WOOD, 0.09, 1.9, d, x, 0.95, 0);

@@ -9,12 +9,14 @@ import {
   ResolvedDevice,
 } from '../types/game';
 import { BonusLog, BonusMission, bonusDone } from '../utils/bonus';
+import { STORIES, Story, StoryLog, partsDone, storiesTold } from '../utils/cerita';
 import { Conduct, decided } from '../utils/conduct';
 import { DREAMS, Fund, dreamById } from '../utils/impian';
 import { Nilai } from '../utils/incidents';
 import { SPRINTS, SprintLog } from '../utils/sprint';
 import { downloadRekapCSV, formatRupiah } from '../utils/storage';
 import { BonusList } from './BonusList';
+import { StoryList } from './StoryList';
 
 interface QuestLogModalProps {
   open: boolean;
@@ -26,8 +28,10 @@ interface QuestLogModalProps {
   conduct: Conduct;
   sprints: SprintLog;
   fund: Fund;
+  stories: StoryLog;
   onGuideBonus: (m: BonusMission) => void;
   onDropBonus: () => void;
+  onGuideStory: (s: Story) => void;
   displayDevice?: ResolvedDevice;
 }
 
@@ -55,8 +59,10 @@ export function QuestLogModal({
   conduct,
   sprints,
   fund,
+  stories,
   onGuideBonus,
   onDropBonus,
+  onGuideStory,
   displayDevice = 'desktop',
 }: QuestLogModalProps) {
   const [tab, setTab] = useState<'misi' | 'bonus' | 'rekap'>('misi');
@@ -138,7 +144,11 @@ export function QuestLogModal({
         </div>
 
         {tab === 'bonus' ? (
-          <BonusList log={bonus} save={save} onGuide={onGuideBonus} onDrop={onDropBonus} />
+          <>
+            <StoryList log={stories} save={save} onGuide={onGuideStory} />
+            <h3 className="mt-6 -mb-3 font-display font-bold">Bantuan Sekali Jalan</h3>
+            <BonusList log={bonus} save={save} onGuide={onGuideBonus} onDrop={onDropBonus} />
+          </>
         ) : tab === 'misi' ? (
           <>
             {/* Active Objective */}
@@ -334,6 +344,33 @@ export function QuestLogModal({
                   : 'Belum ada yang terwujud. Papannya ada di halaman, di depan koperasi.'}
                 {fund.plan && ` Sedang menabung untuk ${dreamById(fund.plan.id).title.toLowerCase()}, terkumpul ${formatRupiah(fund.saved)}.`}
               </p>
+            </section>
+
+            <section className="p-4 rounded-xl bg-white border border-[#E5D3B3]">
+              <h3 className="text-sm font-bold">Cerita warga</h3>
+              {STORIES.some((s) => stories[s.id]) ? (
+                <>
+                  <p className="mt-1 text-sm text-[#5D473A]">
+                    <span className="font-mono-num font-bold text-[#0F766E]">{storiesTold(stories)} dari {STORIES.length}</span> cerita tamat.
+                  </p>
+                  <ul className="mt-2 divide-y divide-[#EFE4D0]">
+                    {STORIES.filter((s) => stories[s.id]).map((s) => {
+                      const { choice } = stories[s.id]!;
+                      return (
+                        <li key={s.id} className="py-2 flex items-start justify-between gap-3 text-sm">
+                          <span className="min-w-0">
+                            <span className="font-semibold">{s.title}</span>
+                            {choice && <span className="block text-[#6D5647]">Saranmu: {s.parts(save.profile.gradeLevel, choice)[1].decide!.options[choice].label.toLowerCase()}</span>}
+                          </span>
+                          <span className="shrink-0 font-mono-num font-bold text-[#0F766E]">{partsDone(stories, s)}/3</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              ) : (
+                <p className="mt-1 text-sm text-[#6D5647]">Belum ada cerita yang kamu ikuti. Mulailah dari Bu Tini di kantin.</p>
+              )}
             </section>
 
             <section className="p-4 rounded-xl bg-white border border-[#E5D3B3]">

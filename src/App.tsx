@@ -137,6 +137,7 @@ import {
 import {
   BonusLog,
   BonusMission,
+  BONUS,
   EMPTY_BONUS,
   Person,
   askers,
@@ -151,6 +152,25 @@ import {
   rewardOf,
   takeBonus,
 } from './utils/bonus';
+import {
+  EMPTY_STORIES,
+  PARTS,
+  PART_PAY,
+  STORIES,
+  Saran,
+  Story,
+  StoryLog,
+  clearStories,
+  finishPart,
+  loadStories,
+  nextPart,
+  partsDone,
+  persistStories,
+  signs,
+  storiesTold,
+  storyOf,
+  tellers,
+} from './utils/cerita';
 import {
   DebtBook,
   EMPTY_BOOK,
@@ -418,6 +438,7 @@ export default function App() {
   /** The player asked to be shown the way to a habit instead of the quest. */
   const [guide, setGuide] = useState<{ id: InteractableType; label: string; map?: MapId } | null>(null);
   const [bonus, setBonus] = useState<BonusLog>(EMPTY_BONUS);
+  const [stories, setStories] = useState<StoryLog>(EMPTY_STORIES);
   const [reward, setReward] = useState<Reward | null>(null);
   const [debts, setDebts] = useState<DebtBook>(EMPTY_BOOK);
   /** A buyer waiting to hear whether they may owe the rest. */
@@ -714,6 +735,7 @@ export default function App() {
     const uid = authUser?.uid ?? null;
     setHabitLog(loadHabitLog(uid));
     setBonus(loadBonus(uid));
+    setStories(loadStories(uid));
     setDebts(loadDebts(uid));
     setConduct(loadConduct(uid));
     setSprints(loadSprint(uid));
@@ -1083,6 +1105,8 @@ export default function App() {
     setConduct(EMPTY_CONDUCT);
     clearSprint(uid);
     setSprints(EMPTY_SPRINT);
+    clearStories(uid);
+    setStories(EMPTY_STORIES);
     clearFund(uid);
     setFund({ ...EMPTY_FUND, morning: { day: fresh.day, value: koperasiValue(fresh) } });
     setImpianOpen(false);
@@ -1251,6 +1275,14 @@ export default function App() {
     [authUser]
   );
 
+  const updateStories = useCallback(
+    (next: StoryLog) => {
+      setStories(next);
+      persistStories(next, authUser?.uid ?? null);
+    },
+    [authUser]
+  );
+
   const decideCredit = (terms: Terms | null) => {
     if (!credit || !save) return;
     const { who, short, paid, goods } = credit;
@@ -1402,10 +1434,45 @@ export default function App() {
       updateBonus(next);
       setSave((prev) => (prev ? { ...prev, numeracyPoints: prev.numeracyPoints + pay.score } : prev));
       updateDiri((d) => affect(earn(d, `Upah: ${m.title}`, pay.saku), { ceria: 8 }));
-      setReward({ title: m.title, from: m.from.name, ...pay, done: bonusDone(next), again: Boolean(bonus.done[m.id]) });
+      const done = bonusDone(next);
+      setReward({
+        heading: 'Misi Bonus Selesai!', title: m.title, from: m.from.name, ...pay,
+        note: bonus.done[m.id]
+          ? 'Misi yang diulang memberi setengah hadiah.'
+          : done === BONUS.length
+            ? 'Semua misi bonus sudah selesai. Seluruh warga berterima kasih kepadamu!'
+            : `${done} dari ${BONUS.length} misi bonus sudah selesai.`,
+      });
     },
     [save, bonus, updateBonus, updateDiri]
   );
+
+  const guideStory = (s: Story) => {
+    setGuide({ id: s.from.id, label: s.from.name, map: s.from.map });
+    setQuestLogOpen(false);
+  };
+
+  /** One part of a neighbour's story is over: what they say, what it pays, and when it goes on. */
+  const closePart = (s: Story, says: string, choice?: Saran) => {
+    if (!save) return;
+    const part = partsDone(stories, s);
+    const { title } = nextPart(stories, s, save.profile.gradeLevel)!;
+    const pay = PART_PAY[part];
+    const next = finishPart(stories, s.id, save.day, choice);
+    const last = part + 1 === PARTS;
+    updateStories(next);
+    setSave((prev) => (prev ? { ...prev, numeracyPoints: prev.numeracyPoints + pay.score } : prev));
+    updateDiri((d) => affect(earn(d, `Upah: ${title}`, pay.saku), { ceria: 8 }));
+    setDialogLines([bonusLine(s.from, says)]);
+    setReward({
+      heading: last ? 'Cerita Tamat!' : `Bagian ${part + 1} Selesai!`, title: s.title, from: s.from.name, ...pay,
+      note: last
+        ? storiesTold(next) === STORIES.length
+          ? 'Semua cerita warga sudah tamat. Kampung ini berubah karena hitunganmu.'
+          : `${storiesTold(next)} dari ${STORIES.length} cerita warga sudah tamat.`
+        : `Cerita ini berlanjut besok. Temui lagi ${s.from.name}.`,
+    });
+  };
 
   const handleInteract = useCallback(
     (id: InteractableType, who?: NpcSpawn) => {
@@ -1749,23 +1816,32 @@ export default function App() {
         return;
       }
       const wish = who ? undefined : askers(bonus, save.day, save).find((m) => m.from.id === id);
-      if (wish && isOpen(id, save.timeMinutes)) {
-        const pay = rewardOf(bonus, wish);
-        setChoice({
-          title: wish.from.name,
-          subtitle: `“${wish.ask}”`,
-          options: [
-            {
-              label: `Terima misi bonus: ${wish.title}`,
-              about: `Hadiah ${pay.score} skor dan Rp${pay.saku.toLocaleString('id-ID')} uang saku.${wish.then ? ` Setelah dihitung, hasilnya diantar ke ${wish.then.to.name}.` : ''}`,
-              run: () => {
-                updateBonus(takeBonus(bonus, wish.id));
-                openChallenge(wish.make(save.profile.gradeLevel), false);
-              },
+      const tale = who ? undefined : tellers(stories, save.day, save).find((s) => s.from.id === id);
+      if ((wish || tale) && isOpen(id, save.timeMinutes)) {
+        const options: Choice['options'] = [];
+        const part = tale && nextPart(stories, tale, save.profile.gradeLevel);
+        if (tale && part) {
+          const n = partsDone(stories, tale);
+          options.push({
+            label: `${n ? 'Lanjutkan' : 'Ikuti'} cerita: ${tale.title}`,
+            about: `Bagian ${n + 1} dari ${PARTS}, “${part.title}”. Hadiah ${PART_PAY[n].score} skor dan Rp${PART_PAY[n].saku.toLocaleString('id-ID')} uang saku.`,
+            run: () => openChallenge(part.make(), false),
+          });
+        }
+        if (wish) {
+          const pay = rewardOf(bonus, wish);
+          options.push({
+            label: `Terima misi bonus: ${wish.title}`,
+            about: `Hadiah ${pay.score} skor dan Rp${pay.saku.toLocaleString('id-ID')} uang saku.${wish.then ? ` Setelah dihitung, hasilnya diantar ke ${wish.then.to.name}.` : ''}`,
+            run: () => {
+              updateBonus(takeBonus(bonus, wish.id));
+              openChallenge(wish.make(save.profile.gradeLevel), false);
             },
-            { label: 'Nanti saja, ada keperluan lain', about: `Lanjut ke urusan biasa dengan ${wish.from.name}.`, run: routine },
-          ],
-        });
+          });
+        }
+        const { from } = (tale ?? wish)!;
+        options.push({ label: 'Nanti saja, ada keperluan lain', about: `Lanjut ke urusan biasa dengan ${from.name}.`, run: routine });
+        setChoice({ title: from.name, subtitle: `“${(part ?? wish)!.ask}”`, options });
         return;
       }
       routine();
@@ -1787,6 +1863,7 @@ export default function App() {
       bonus,
       updateBonus,
       payBonus,
+      stories,
       debts,
     ]
   );
@@ -2009,6 +2086,21 @@ export default function App() {
       } else {
         advanceStoryStep();
       }
+    } else if (storyOf(stories, data.id)) {
+      const tale = storyOf(stories, data.id)!;
+      const { decide, thanks } = nextPart(stories, tale, save.profile.gradeLevel)!;
+      if (!decide) closePart(tale, thanks);
+      else
+        setChoice({
+          title: decide.ask,
+          subtitle: 'Tidak ada pilihan yang salah. Pikirkan alasannya, lalu lihat hasilnya besok.',
+          must: true,
+          options: (['a', 'b'] as const).map((k) => ({
+            label: decide.options[k].label,
+            about: decide.options[k].about,
+            run: () => closePart(tale, decide.options[k].says, k),
+          })),
+        });
     } else if (bonus.active && data.id === `bonus_${bonus.active.id}`) {
       const mission = bonusById(bonus.active.id)!;
       if (mission.then) {
@@ -2096,6 +2188,8 @@ export default function App() {
     setConduct(EMPTY_CONDUCT);
     clearSprint(uid);
     setSprints(EMPTY_SPRINT);
+    clearStories(uid);
+    setStories(EMPTY_STORIES);
     clearFund(uid);
     setFund(EMPTY_FUND);
     setImpianOpen(false);
@@ -2141,6 +2235,7 @@ export default function App() {
       activeTargetId: guide?.id ?? activeStep?.targetId ?? null,
       activeTargetMap: guide ? guide.map ?? 'school' : activeStep?.targetMap ?? null,
       askers: askers(bonus, save.day, save).map((m) => m.from.id),
+      tellers: tellers(stories, save.day, save).map((s) => s.from.id),
       paused: isOverlayPaused,
       queueTimerEnabled: save.queueTimerEnabled,
       cashierFeedbackSeq: cashierFeedback.seq,
@@ -2151,7 +2246,7 @@ export default function App() {
       tired,
       weather,
       umbrella: diri.owned.includes('payung'),
-      fittings: { ...save.upgrades, stage: coopStage(save).id, ...built(fund) },
+      fittings: { ...save.upgrades, stage: coopStage(save).id, ...built(fund), ...signs(stories, save.day) },
     };
   }, [
     save,
@@ -2168,6 +2263,8 @@ export default function App() {
     weather,
     diri.owned,
     bonus,
+    stories,
+    fund,
   ]);
 
   if (screen === 'TITLE' || !save || !bridgeState) {
@@ -2248,7 +2345,7 @@ export default function App() {
         habitsDone={doneOn(habitLog, save.day).length}
         guideLabel={guide?.label ?? null}
         bonusTask={bonusStop(bonus)?.task ?? null}
-        bonusOpen={askers(bonus, save.day, save).filter((m) => !bonus.done[m.id]).length}
+        bonusOpen={askers(bonus, save.day, save).filter((m) => !bonus.done[m.id]).length + tellers(stories, save.day, save).length}
         activeStep={activeStep}
         storyCompleted={save.storyCompleted}
         displayDevice={displayDevice}
@@ -2503,7 +2600,9 @@ export default function App() {
         conduct={conduct}
         sprints={sprints}
         fund={fund}
+        stories={stories}
         onGuideBonus={guideBonus}
+        onGuideStory={guideStory}
         onDropBonus={() => {
           updateBonus(dropBonus(bonus));
           setGuide(null);
