@@ -11,6 +11,9 @@ import {
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   auth,
+  confirmIdentity,
+  deleteAccount,
+  deleteCloudData,
   deleteCloudSaveState,
   leaveLeaderboard,
   saveGameStateToCloud,
@@ -56,11 +59,13 @@ import { SprintModal } from './components/SprintModal';
 import { EndingScreenModal } from './components/EndingScreenModal';
 import { GameHUD } from './components/GameHUD';
 import { HabitJournalModal, NightModal } from './components/HabitJournalModal';
+import { HapusAkunModal } from './components/HapusAkunModal';
 import { PauseMenuModal } from './components/PauseMenuModal';
 import { BonusReward, Reward } from './components/BonusReward';
 import { QuestLogModal, QuestTab } from './components/QuestLogModal';
 import { UpgradeShopModal } from './components/UpgradeShopModal';
 import { TitleScreen } from './components/TitleScreen';
+import { lupakanPermintaan, mintaHapusAkun, pesanMasuk } from './utils/akun';
 import { FRAME, askUpright, isPhone, leaveLandscape, loadLayar, persistLayar } from './utils/layar';
 import { GERAK_BERSAMA, GerakId } from './world/gerak';
 import { VirtualControls } from './components/VirtualControls';
@@ -513,6 +518,7 @@ export default function App({ lanjut, onMendatar }: AppProps) {
   /** The dark between one day and the next. */
   const [dawn, setDawn] = useState<{ day: number; time: string; text: string; sky: string; kabar: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [hapusAkun, setHapusAkun] = useState<'tanya' | 'selesai' | null>(() => (mintaHapusAkun(window.location.search) ? 'tanya' : null));
 
   const [cashierFeedback, setCashierFeedback] = useState<{
     seq: number;
@@ -582,6 +588,9 @@ export default function App({ lanjut, onMendatar }: AppProps) {
   const latestSaveRef = useRef<GameSaveState | null>(null);
   const screenRef = useRef<'TITLE' | 'PLAYING'>(screen);
   const activeAuthUidRef = useRef<string | null>(null);
+  // While an account is being deleted nothing may be sent, or its data returns
+  const leavingRef = useRef(false);
+  const flushingRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     latestSaveRef.current = save;
@@ -597,9 +606,12 @@ export default function App({ lanjut, onMendatar }: AppProps) {
         window.clearTimeout(cloudTimerRef.current);
         cloudTimerRef.current = null;
       }
+      if (leavingRef.current) return;
       setCloudSyncStatus('saving');
       try {
-        await saveGameStateToCloud(uid, state);
+        const sending = saveGameStateToCloud(uid, state);
+        flushingRef.current = sending;
+        await sending;
         setCloudSyncStatus('synced');
       } catch (err) {
         console.error('Cloud save error:', err);
@@ -676,24 +688,7 @@ export default function App({ lanjut, onMendatar }: AppProps) {
     try {
       await signInWithGoogle();
     } catch (err: unknown) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: string }).code)
-          : '';
-      if (
-        code === 'auth/popup-closed-by-user' ||
-        code === 'auth/cancelled-popup-request'
-      ) {
-        setAuthError('Login Google dibatalkan.');
-      } else if (code === 'auth/popup-blocked') {
-        setAuthError(
-          'Popup login diblokir oleh browser. Izinkan popup lalu coba lagi.'
-        );
-      } else if (code === 'auth/unauthorized-domain') {
-        setAuthError('Login Google belum diaktifkan untuk alamat situs ini. Kamu tetap bisa bermain, progres tersimpan di perangkat ini.');
-      } else {
-        setAuthError('Gagal masuk dengan Google. Silakan coba lagi.');
-      }
+      setAuthError(pesanMasuk(err));
     } finally {
       setAuthLoading(false);
     }
@@ -706,7 +701,8 @@ export default function App({ lanjut, onMendatar }: AppProps) {
       if (authUser && latestSaveRef.current && screenRef.current === 'PLAYING') {
         await flushCloudSave(authUser.uid, latestSaveRef.current);
       }
-      await signOutGoogle();
+      // Put the game away first. Still open once the account is gone, it would be
+      // saved as the game of whoever plays here without one.
       setMenuOpen(false);
       setQuestLogOpen(false);
       setEndingModalOpen(false);
@@ -715,6 +711,7 @@ export default function App({ lanjut, onMendatar }: AppProps) {
       setActiveChallenge(null);
       setSave(null);
       setScreen('TITLE');
+      await signOutGoogle();
     } catch {
       setAuthError('Gagal keluar dari akun Google.');
     } finally {
@@ -949,6 +946,7 @@ export default function App({ lanjut, onMendatar }: AppProps) {
       dawn ||
       upgradeShopOpen ||
       menuOpen ||
+      hapusAkun ||
       activeCutscene ||
       endingModalOpen
   );
@@ -1096,7 +1094,7 @@ export default function App({ lanjut, onMendatar }: AppProps) {
   const boardDay = (save ?? savedOnDisk)?.day;
   useEffect(() => {
     const now = latestSaveRef.current ?? savedRef.current;
-    if (!boardUid || !joinedBoard || cloudLoading || !now) return;
+    if (!boardUid || !joinedBoard || cloudLoading || !now || leavingRef.current) return;
     submitLeaderboard(boardUid, toLeaderEntry(now))
       .then(() => setBoardVersion((v) => v + 1))
       .catch((err) => console.warn('Score not sent:', err));
@@ -2334,7 +2332,7 @@ export default function App({ lanjut, onMendatar }: AppProps) {
     );
   };
 
-  const handleResetGame = () => {
+  const clearProgress = (uid: string | null) => {
     if (priceBoardTimerRef.current !== null) {
       window.clearTimeout(priceBoardTimerRef.current);
       priceBoardTimerRef.current = null;
@@ -2343,7 +2341,6 @@ export default function App({ lanjut, onMendatar }: AppProps) {
       window.clearTimeout(cloudTimerRef.current);
       cloudTimerRef.current = null;
     }
-    const uid = authUser?.uid ?? null;
     clearSaveState(uid);
     clearHabitLog(uid);
     setHabitLog(EMPTY_LOG);
@@ -2371,11 +2368,6 @@ export default function App({ lanjut, onMendatar }: AppProps) {
     clearDiri(uid);
     setDiri(newDiri(1));
     setGuide(null);
-    if (uid) {
-      void deleteCloudSaveState(uid).catch((err) => {
-        console.error('Failed to delete cloud save:', err);
-      });
-    }
     setSavedOnDisk(null);
     setSave(null);
     setMenuOpen(false);
@@ -2386,6 +2378,49 @@ export default function App({ lanjut, onMendatar }: AppProps) {
     setPriceBoardTransitioning(false);
     setActiveChallenge(null);
     setScreen('TITLE');
+  };
+
+  const handleResetGame = () => {
+    const uid = authUser?.uid ?? null;
+    clearProgress(uid);
+    if (uid) {
+      void deleteCloudSaveState(uid).catch((err) => {
+        console.error('Failed to delete cloud save:', err);
+      });
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!authUser) return;
+    const { uid } = authUser;
+    setAuthError(null);
+    setAuthLoading(true);
+    try {
+      await confirmIdentity();
+    } catch (err) {
+      setAuthError(pesanMasuk(err));
+      setAuthLoading(false);
+      return;
+    }
+    leavingRef.current = true;
+    try {
+      // A save already on its way would otherwise land after the deletion
+      await flushingRef.current?.catch(() => {});
+      await deleteCloudData(uid);
+      // Before the account goes: signing out hands the open game to the next player
+      clearProgress(uid);
+      rememberJoined(uid, false);
+      setJoinedBoard(false);
+      setBoardVersion((v) => v + 1);
+      await deleteAccount();
+      setHapusAkun('selesai');
+    } catch (err) {
+      console.error('Account not deleted:', err);
+      setAuthError('Akun belum terhapus sepenuhnya. Periksa internetmu, lalu coba lagi.');
+    } finally {
+      leavingRef.current = false;
+      setAuthLoading(false);
+    }
   };
 
   // An errand the player picked for themself comes before the lesson
@@ -2445,8 +2480,27 @@ export default function App({ lanjut, onMendatar }: AppProps) {
     fund,
   ]);
 
+  const hapusModal = hapusAkun && (
+    <HapusAkunModal
+      authUser={authUser}
+      authReady={authReady}
+      busy={authLoading}
+      error={authError}
+      done={hapusAkun === 'selesai'}
+      displayDevice={displayDevice}
+      onSignIn={() => void handleGoogleSignIn()}
+      onDelete={() => void handleDeleteAccount()}
+      onClose={() => {
+        lupakanPermintaan();
+        setAuthError(null);
+        setHapusAkun(null);
+      }}
+    />
+  );
+
   if (screen === 'TITLE' || !save || !bridgeState) {
     return (
+      <>
       <TitleScreen
         existingSave={savedOnDisk}
         authUser={authUser}
@@ -2476,6 +2530,8 @@ export default function App({ lanjut, onMendatar }: AppProps) {
         onStartNew={handleStartNew}
         onContinue={handleContinue}
       />
+      {hapusModal}
+      </>
     );
   }
 
@@ -2870,6 +2926,11 @@ export default function App({ lanjut, onMendatar }: AppProps) {
         onToggleFullscreen={handleToggleFullscreen}
         onTriggerRandomEvent={triggerRandomEvent}
         onResetGame={handleResetGame}
+        onDeleteAccount={() => {
+          setMenuOpen(false);
+          setAuthError(null);
+          setHapusAkun('tanya');
+        }}
         onBackToTitle={() => {
           if (authUser && save) {
             void flushCloudSave(authUser.uid, save);
@@ -2878,6 +2939,7 @@ export default function App({ lanjut, onMendatar }: AppProps) {
           setScreen('TITLE');
         }}
       />
+      {hapusModal}
     </div>
   );
 }

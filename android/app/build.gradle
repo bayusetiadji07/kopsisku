@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The game itself lives on the web; this app opens it in Chrome, full screen.
+// Google sign-in is refused inside a plain WebView, which is why it is not one.
+def situs = 'kopsisku.vercel.app'
+
+// Handed over by buat-aab.ps1, which asks for the password and never stores it
+def berkasKunci = providers.environmentVariable('KOPSISKU_KUNCI').orNull
+def sandiKunci = providers.environmentVariable('KOPSISKU_SANDI').orNull
+
+android {
+    namespace = 'app.vercel.kopsisku'
+    compileSdk = 36
+
+    defaultConfig {
+        // Can never change once the app is on Google Play
+        applicationId = 'app.vercel.kopsisku'
+        minSdk = 24
+        targetSdk = 36
+        // Must go up with every upload to Google Play
+        versionCode = 1
+        versionName = '1.0.0'
+
+        manifestPlaceholders = [situs: situs]
+        resValue 'string', 'situs_url', "https://${situs}/"
+        resValue 'string', 'asset_statements', "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${situs}\\\"}}]"
+    }
+
+    buildFeatures {
+        resValues = true
+    }
+
+    signingConfigs {
+        if (berkasKunci && sandiKunci) {
+            unggah {
+                storeFile = file(berkasKunci)
+                storePassword = sandiKunci
+                keyAlias = 'unggah'
+                keyPassword = sandiKunci
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig = signingConfigs.findByName('unggah')
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}

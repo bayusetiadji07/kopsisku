@@ -8,3 +8,8 @@ createRoot(document.getElementById('root')!).render(
     <Layar />
   </ErrorBoundary>
 );
+
+// Not in development, where it would sit between Vite and the page
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}

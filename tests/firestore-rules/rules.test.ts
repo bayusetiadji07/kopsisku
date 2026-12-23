@@ -301,10 +301,18 @@ describe('security_spec.md §2 adversarial payloads', () => {
 // Part 3 — invariants stated in security_spec.md §1 but not in the Dirty Dozen.
 // ===========================================================================
 describe('additional invariants', () => {
-  it('never allows deleting a user profile, even your own', async () => {
+  it('lets a player delete their own account data, twice if need be', async () => {
     await seedBothUsers();
     const db = verified(env, ALICE).firestore();
-    await assertFails(deleteDoc(doc(db, 'users', ALICE)));
+    for (const path of ['leaderboard', 'saves', 'users', 'leaderboard', 'saves', 'users']) {
+      await assertSucceeds(deleteDoc(doc(db, path, ALICE)));
+    }
+  });
+
+  it("never allows deleting someone else's profile", async () => {
+    await seedBothUsers();
+    await assertFails(deleteDoc(doc(verified(env, ALICE).firestore(), 'users', BOB)));
+    await assertFails(deleteDoc(doc(env.unauthenticatedContext().firestore(), 'users', ALICE)));
   });
 
   it('rejects a save that is missing a required field', async () => {

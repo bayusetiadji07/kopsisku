@@ -155,7 +155,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'updatedAt']);
-      allow delete: if false;
+      // Deleting the account deletes the profile too (Google Play asks for it)
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
     }
 
     match /saves/{userId} {
