@@ -8,7 +8,8 @@ interface ModalProps {
   subtitle?: ReactNode;
   displayDevice: ResolvedDevice;
   wide?: boolean;
-  onClose: () => void;
+  /** Left out when the player has to answer first. */
+  onClose?: () => void;
   children: ReactNode;
   /** Stays in view below the scrolling part. */
   footer?: ReactNode;
@@ -17,7 +18,7 @@ interface ModalProps {
 /** The paper card every in-game panel sits on. */
 export function Modal({ id, title, subtitle, displayDevice, wide, onClose, children, footer }: ModalProps) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose?.();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -36,14 +37,14 @@ export function Modal({ id, title, subtitle, displayDevice, wide, onClose, child
             <h2 id={`${id}-title`} className="font-display text-xl sm:text-2xl font-bold leading-tight">{title}</h2>
             {subtitle && <p className="text-xs sm:text-sm text-[#6D5647] mt-0.5">{subtitle}</p>}
           </div>
-          <button
+          {onClose && <button
             type="button"
             onClick={onClose}
             aria-label={`Tutup ${title}`}
             className="min-h-[44px] min-w-[44px] rounded-xl border border-[#DFCDAE] hover:bg-[#F5ECD8] flex items-center justify-center cursor-pointer"
           >
             <X className="w-5 h-5" />
-          </button>
+          </button>}
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto scroll-touch px-4 sm:px-6 py-4">{children}</div>
         {footer && <div className="px-4 sm:px-6 py-3 border-t border-[#E5D3B3] bg-[#FBF3E2]">{footer}</div>}

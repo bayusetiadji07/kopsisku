@@ -116,7 +116,8 @@ export function parseNumericInput(
 
 export function downloadRekapCSV(
   save: GameSaveState,
-  literasi?: { asked: number; firstTry: number }
+  literasi?: { asked: number; firstTry: number },
+  sikap?: { baik: number; semua: number }
 ): void {
   const categories: NumeracyCategory[] = [
     'Bilangan',
@@ -197,6 +198,20 @@ export function downloadRekapCSV(
       String(literasi.firstTry),
       String(literasi.asked),
       String(Math.round((literasi.firstTry / literasi.asked) * 100)),
+      '-',
+      today,
+    ]);
+  }
+
+  if (sikap && sikap.semua > 0) {
+    rows.push([
+      save.profile.name,
+      `Kelas ${save.profile.gradeLevel}`,
+      levelLabel,
+      'Sikap (keputusan tepat)',
+      String(sikap.baik),
+      String(sikap.semua),
+      String(Math.round((sikap.baik / sikap.semua) * 100)),
       '-',
       today,
     ]);

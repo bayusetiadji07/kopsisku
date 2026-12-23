@@ -4,14 +4,16 @@ import { Modal } from './Modal';
 export interface Choice {
   title: string;
   subtitle?: string;
+  /** No way round it: one of the options has to be picked. */
+  must?: boolean;
   options: { label: string; about: string; run: () => void }[];
 }
 
 /** For someone who can both sell you lunch and teach you to price it. */
 export function ChoiceModal({ choice, displayDevice, onClose }: { choice: Choice; displayDevice: ResolvedDevice; onClose: () => void }) {
   return (
-    <Modal id="pilihan" title={choice.title} subtitle={choice.subtitle} displayDevice={displayDevice} onClose={onClose}>
-      <ul className="space-y-2">
+    <Modal id="pilihan" title={choice.title} subtitle={choice.subtitle} displayDevice={displayDevice} onClose={choice.must ? undefined : onClose}>
+      <ul className="choice-list space-y-2">
         {choice.options.map((o, i) => (
           <li key={o.label}>
             <button

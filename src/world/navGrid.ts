@@ -178,10 +178,12 @@ export class NavGrid {
     cells.reverse();
     cells[cells.length - 1] = goal;
 
-    // Pull the string tight: skip every waypoint that can be seen past.
+    // Pull the string tight: skip every waypoint that can be seen past. It is
+    // held where the walker really stands, who may be hard up against a wall
+    // and has to step back to the nearest free cell first.
     const path: Point[] = [];
-    let at: Point = start;
-    let k = 0;
+    let at: Point = from;
+    let k = -1;
     while (k < cells.length - 1) {
       let far = k + 1;
       for (let m = cells.length - 1; m > k + 1; m--) {
