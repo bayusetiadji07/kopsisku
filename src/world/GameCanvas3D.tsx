@@ -16,6 +16,7 @@ interface GameCanvas3DProps {
   onPlayerMove: (x: number, y: number, effort: number) => void;
   onDeliveryAnimPlayed: () => void;
   onCustomerWalkout: () => void;
+  onGerakSeen: (seq: number) => void;
 }
 
 export default function GameCanvas3D({
@@ -44,6 +45,7 @@ export default function GameCanvas3D({
         onPlayerMove: (x, y, effort) => callbacksRef.current.onPlayerMove(x, y, effort),
         onDeliveryAnimPlayed: () => callbacksRef.current.onDeliveryAnimPlayed(),
         onCustomerWalkout: () => callbacksRef.current.onCustomerWalkout(),
+        onGerakSeen: (seq) => callbacksRef.current.onGerakSeen?.(seq),
       });
     } catch (err) {
       console.error('WebGL could not start:', err);

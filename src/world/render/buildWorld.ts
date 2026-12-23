@@ -314,6 +314,7 @@ function propModel(p: Prop): Batch {
       break;
     case 'dining_table':
       b.add(rounded(w, 0.08, d, 0.03), 0xd9a466, 0, 0.74, 0);
+      for (const [x, z] of [[-0.35, -0.68], [0.35, 0.68]]) b.add(CYL, WOOD, x, 0.42, z, 0, [0.19, 0.06, 0.19]).add(CYL, WOOD_DARK, x, 0.2, z, 0, [0.12, 0.4, 0.12]);
       for (const x of [-0.7, 0.7]) for (const z of [-0.36, 0.36]) b.box(WOOD_DARK, 0.07, 0.7, 0.07, x, 0.36, z);
       // sepiring gizi seimbang: nasi, sayur, telur, pisang
       b.add(CYL, 0xffffff, -0.35, 0.8, 0, 0, [0.24, 0.03, 0.24]).add(SPHERE, 0xfefce8, -0.43, 0.83, -0.06, 0, [0.11, 0.07, 0.1])

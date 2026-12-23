@@ -34,6 +34,7 @@ import {
 } from './mapData';
 import { Weather, isRain } from '../utils/weather';
 import { makeCrowd, nextSpot, shelterSpot } from './crowd';
+import { GERAK, Gerak, GerakId, gerakUntuk } from './gerak';
 import { NavGrid, Point } from './navGrid';
 
 /** What the React side tells the world. */
@@ -71,6 +72,8 @@ export interface WorldBridge {
   /** Owns an umbrella, and so carries it when it rains. */
   umbrella: boolean;
   fittings: Fittings;
+  /** Something for the player to be seen doing; a new seq starts it. */
+  gerak?: { seq: number; id: GerakId } | null;
 }
 
 /** What the world tells the React side. */
@@ -83,6 +86,8 @@ export interface WorldCallbacks {
   onDeliveryAnimPlayed: () => void;
   /** A customer ran out of patience and left the counter unserved. */
   onCustomerWalkout: () => void;
+  /** The movement the bridge asked for has been seen; its effect may follow. */
+  onGerakSeen?: (seq: number) => void;
 }
 
 /** One-shot moments for the renderer to act out. */
@@ -123,6 +128,31 @@ export interface SimNpc extends Walker {
   absent: boolean;
 }
 
+/** The player busy with something, from walking up to it to getting up again. */
+export interface Act {
+  gerak: Gerak;
+  phase: 'datang' | 'lakukan' | 'bangun';
+  /** 0 on their feet at `stand`, 1 settled at `spot`. */
+  k: number;
+  /** Seconds since they began to settle. */
+  t: number;
+  /** Seconds left once it has been seen. */
+  left: number;
+  spot: Point;
+  /** Free floor to step back to, and the place a save remembers. */
+  stand: Point;
+  heading: number;
+  path: Point[];
+  seen: (() => void) | null;
+  /** The stick has been let go since, so pushing it means getting up. */
+  still: boolean;
+}
+
+/** Further than this and they act where they stand rather than hike over. */
+const NEARBY = 6 * TILE_SIZE;
+const SETTLE = 0.4;
+const RISE = 0.3;
+
 export const WALK_SPEED = 150;
 export const RUN_SPEED = 245;
 const REACH = 72;
@@ -160,6 +190,7 @@ export class WorldSim {
   npcs: SimNpc[] = [];
   player: Walker = { x: 0, y: 0, heading: Math.PI, speed: 0 };
   tapGoal: Point | null = null;
+  act: Act | null = null;
   nearest: InteractableInfo | null = null;
   readonly events: WorldEvent[] = [];
 
@@ -168,6 +199,8 @@ export class WorldSim {
   private tapPath: Point[] = [];
   private tapInteract: InteractableType | null = null;
   private tapStuck = 0;
+  /** Tapped while seated: where to go once on their feet. */
+  private tapNext: Point | null = null;
   private stations: InteractableInfo[] = [];
   private portalCooldown = 1;
   private reportTimer = 0;
@@ -197,6 +230,8 @@ export class WorldSim {
     this.player.x = spot.x;
     this.player.y = spot.y;
     this.player.speed = 0;
+    this.act = null;
+    this.tapNext = null;
     let queue = 0;
     const few = this.bridge.displayDevice === 'mobile';
     const crowd =
@@ -260,7 +295,7 @@ export class WorldSim {
       this.layOut();
       this.stopTap();
       const clear = this.grid.nearestFree(this.player.x, this.player.y);
-      if (clear && !this.grid.isFree(this.player.x, this.player.y)) Object.assign(this.player, clear);
+      if (clear && !this.act && !this.grid.isFree(this.player.x, this.player.y)) Object.assign(this.player, clear);
       for (const n of this.npcs) Object.assign(n, { path: [], goal: null });
     }
     if (isRain(next.weather) !== isRain(prev.weather)) {
@@ -271,11 +306,16 @@ export class WorldSim {
     if (next.mapId === prev.mapId && next.warpSeq !== prev.warpSeq) {
       const spot = this.grid.nearestFree(next.playerX, next.playerY);
       if (spot) Object.assign(this.player, spot, { speed: 0 });
+      this.act = null;
       this.stopTap();
       this.events.push({ type: 'warp' });
     }
     if (next.cashierFeedbackSeq !== prev.cashierFeedbackSeq && next.cashierFeedbackType) {
       this.cashierFeedback(next.cashierFeedbackType);
+    }
+    const { gerak } = next;
+    if (gerak && gerak.seq !== prev.gerak?.seq) {
+      this.begin(gerak.id, this.nearest, () => this.cb.onGerakSeen?.(gerak.seq));
     }
     if (next.coinBurstSeq !== prev.coinBurstSeq) this.events.push({ type: 'coins' });
     // Boxes ordered at the wholesaler arrive once the player is back at school.
@@ -311,8 +351,112 @@ export class WorldSim {
 
   private use(s: InteractableInfo) {
     const who = this.npcFor(s.id)?.spawn;
-    if (who?.roams) this.cb.onInteract(s.id, who);
-    else this.cb.onInteract(s.id);
+    const open = () => {
+      if (who?.roams) this.cb.onInteract(s.id, who);
+      else this.cb.onInteract(s.id);
+    };
+    const id = gerakUntuk(s.id);
+    if (id) this.begin(id, s, open);
+    else open();
+  }
+
+  /**
+   * Act something out: go there, settle, and only then call `seen`, so a
+   * worksheet never covers a player who has not even sat down yet.
+   */
+  private begin(id: GerakId, toward: Point | null, seen: () => void) {
+    const gerak: Gerak = GERAK[id];
+    const p = this.player;
+    this.stopTap();
+    const seat = gerak.di?.map === this.map.id ? { x: gerak.di.x * TILE_SIZE, y: gerak.di.y * TILE_SIZE } : null;
+    const now = this.act;
+    if (now && now.phase !== 'bangun' && (!seat || Math.hypot(now.spot.x - seat.x, now.spot.y - seat.y) < 1)) {
+      // Already sitting there: only the hands change
+      Object.assign(now, { gerak: seat ? gerak : { ...gerak, sikap: now.gerak.sikap, di: now.gerak.di }, t: Math.min(now.t, SETTLE), left: gerak.sisa, seen });
+      return;
+    }
+    const from = now ? now.stand : { x: p.x, y: p.y };
+    const path = seat && this.grid.findPath(from, seat);
+    let far = 0;
+    path?.reduce((a, b) => ((far += Math.hypot(b.x - a.x, b.y - a.y)), b), from);
+    const go = Boolean(seat && path && far < NEARBY);
+    this.act = {
+      gerak: go || !gerak.di ? gerak : { ...gerak, sikap: 'berdiri', di: undefined },
+      phase: 'datang',
+      k: 0,
+      t: 0,
+      left: gerak.sisa,
+      spot: go ? seat! : from,
+      stand: go ? path![path!.length - 1] : from,
+      heading: go ? gerak.di!.heading : toward && Math.hypot(toward.x - from.x, toward.y - from.y) > 4 ? Math.atan2(toward.x - from.x, toward.y - from.y) : p.heading,
+      path: go ? path! : [],
+      seen,
+      still: false,
+    };
+  }
+
+  /** Sitting for as long as they like. */
+  private get resting() {
+    return Boolean(this.act && !this.act.seen && this.act.phase === 'lakukan' && this.act.left === Infinity);
+  }
+
+  private updateAct(act: Act, dt: number) {
+    const p = this.player;
+    p.speed = 0;
+    if (act.phase === 'datang') {
+      if (this.bridge.paused) return;
+      while (act.path.length && Math.hypot(act.path[0].x - p.x, act.path[0].y - p.y) < 3) act.path.shift();
+      if (act.path.length) {
+        const [next] = act.path;
+        const dx = next.x - p.x;
+        const dy = next.y - p.y;
+        const d = Math.hypot(dx, dy);
+        const step = Math.min(d, WALK_SPEED * 1.15 * dt);
+        p.x += (dx / d) * step;
+        p.y += (dy / d) * step;
+        p.speed = WALK_SPEED;
+        p.heading = turnToward(p.heading, Math.atan2(dx, dy), dt * 14);
+        this.stepTimer += dt;
+        if (this.stepTimer > 0.34) {
+          this.stepTimer = 0;
+          this.events.push({ type: 'step' });
+        }
+        return;
+      }
+      act.stand = { x: p.x, y: p.y };
+      if (!act.gerak.di) act.spot = act.stand;
+      act.phase = 'lakukan';
+    }
+    if (act.phase === 'lakukan') {
+      act.t += dt;
+      act.k = Math.min(1, act.k + dt / SETTLE);
+      p.heading = turnToward(p.heading, act.heading, dt * 13);
+      if (!this.bridge.paused) {
+        if (act.seen) {
+          if (act.k === 1 && act.t >= SETTLE + act.gerak.tunggu) {
+            const { seen } = act;
+            act.seen = null;
+            seen();
+          }
+        } else {
+          act.left -= dt;
+          const push = Math.hypot(this.move.x, this.move.y) > 0.12;
+          act.still ||= !push;
+          if (act.left <= 0 || (push && act.still)) act.phase = 'bangun';
+        }
+      }
+    } else {
+      act.k = Math.max(0, act.k - dt / RISE);
+    }
+    const k = act.k * act.k * (3 - 2 * act.k);
+    p.x = act.stand.x + (act.spot.x - act.stand.x) * k;
+    p.y = act.stand.y + (act.spot.y - act.stand.y) * k;
+    if (act.phase === 'bangun' && act.k === 0) {
+      this.act = null;
+      const next = this.tapNext;
+      this.tapNext = null;
+      if (next) this.tapAt(next.x, next.y);
+    }
   }
 
   /** Walking input in world axes, already turned to match the camera. */
@@ -330,6 +474,12 @@ export class WorldSim {
   /** Walk to a tapped point, and use whatever was tapped on arrival. */
   tapAt(x: number, y: number) {
     if (this.bridge.paused) return;
+    if (this.act) {
+      if (this.act.seen) return;
+      this.act.phase = 'bangun';
+      this.tapNext = { x, y };
+      return;
+    }
     let hit: InteractableInfo | null = null;
     let best = 44;
     for (const s of this.livingStations()) {
@@ -368,7 +518,14 @@ export class WorldSim {
 
   /** The action key or button. */
   interact() {
-    if (this.bridge.paused || !this.nearest) return;
+    if (this.bridge.paused) return;
+    if (this.act) {
+      // Once settled, a second press skips the rest of the show
+      if (this.act.seen) this.act.t = Math.max(this.act.t, SETTLE + this.act.gerak.tunggu);
+      else if (this.resting) this.act.phase = 'bangun';
+      return;
+    }
+    if (!this.nearest) return;
     this.use(this.nearest);
   }
 
@@ -431,13 +588,18 @@ export class WorldSim {
     this.reportTimer += dt;
     if (this.reportTimer >= 1) {
       this.reportTimer = 0;
-      this.cb.onPlayerMove(Math.round(this.player.x), Math.round(this.player.y), this.effort);
+      const at = this.act?.stand ?? this.player;
+      this.cb.onPlayerMove(Math.round(at.x), Math.round(at.y), this.effort);
       this.effort = 0;
     }
   }
 
   private updatePlayer(dt: number) {
     const p = this.player;
+    if (this.act) {
+      this.updateAct(this.act, dt);
+      return;
+    }
     if (this.bridge.paused) {
       p.speed = 0;
       return;
@@ -732,6 +894,14 @@ export class WorldSim {
   }
 
   private updateNearest() {
+    if (this.act) {
+      if (this.resting && this.nearest && this.lastNearestKey !== 'berdiri') {
+        this.lastNearestKey = 'berdiri';
+        this.nearest = { ...this.nearest, actionLabel: 'Berdiri' };
+        this.cb.onNearestChange(this.nearest);
+      }
+      return;
+    }
     let best: InteractableInfo | null = null;
     let bestDist = REACH;
     // A passer-by never takes the prompt away from a counter or a shelf

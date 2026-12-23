@@ -17,6 +17,7 @@ import {
   Volume2,
   VolumeX,
   X,
+  RotateCw,
 } from 'lucide-react';
 import {
   DisplayPreference,
@@ -40,6 +41,9 @@ interface PauseMenuModalProps {
   displayPreference: DisplayPreference;
   displayDevice: ResolvedDevice;
   isFullscreen: boolean;
+  /** How a phone is held right now; null where turning means nothing. */
+  layar: 'Tegak' | 'Mendatar' | null;
+  onPutar: () => void;
   onGoogleSignIn: () => void;
   onGoogleSignOut: () => void;
   onClose: () => void;
@@ -72,6 +76,8 @@ export function PauseMenuModal({
   displayPreference,
   displayDevice,
   isFullscreen,
+  layar,
+  onPutar,
   onGoogleSignIn,
   onGoogleSignOut,
   onClose,
@@ -362,6 +368,20 @@ export function PauseMenuModal({
               {showTouchControls ? 'Tampil' : 'Sembunyi'}
             </span>
           </button>
+
+          {layar && (
+            <button
+              type="button"
+              onClick={onPutar}
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white hover:bg-[#FAF3E3] border border-[#DFCDAE] text-xs sm:text-sm font-bold flex items-center justify-between cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2">
+                <RotateCw className="w-4 h-4 text-[#0F766E]" />
+                <span>{layar === 'Tegak' ? 'Putar ke Mendatar' : 'Kembali ke Tegak'}</span>
+              </span>
+              <span className="text-[#0F766E]">{layar}</span>
+            </button>
+          )}
 
           <button
             type="button"

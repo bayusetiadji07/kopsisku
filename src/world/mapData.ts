@@ -483,15 +483,16 @@ export const SCHOOL_MAP: WorldMap = {
     { kind: 'whiteboard', x: 6, y: 9.4 },
     // Rumah: ruang depan, kamar, dapur
     { kind: 'sofa', x: 5.2, y: 51.85 }, { kind: 'bookshelf', x: 3.6, y: 53.9, turn: 3 },
-    { kind: 'rug', x: 13.2, y: 53.2, tint: 0x0f766e },
+    { kind: 'rug', x: 13.2, y: 53.2, turn: 1, tint: 0x0f766e },
     { kind: 'bed', x: 4.1, y: 58.55 }, { kind: 'nightstand', x: 5.3, y: 59.5 },
     { kind: 'desk', x: 7.8, y: 59.3, turn: 2 },
     { kind: 'dining_table', x: 11.4, y: 57.7 }, { kind: 'stove', x: 13, y: 59.45, turn: 2 },
     { kind: 'bush', x: 6.6, y: 50.4 }, { kind: 'bush', x: 11.4, y: 50.4 }, { kind: 'cart', x: 14.6, y: 50.2 },
     { kind: 'bath', x: 16.8, y: 59.3, turn: 2 }, { kind: 'boxes', x: 17, y: 51.9 },
     // Musala
-    { kind: 'rug', x: 21, y: 55.6, tint: 0x166534 }, { kind: 'rug', x: 23, y: 55.6, tint: 0x166534 },
-    { kind: 'rug', x: 25, y: 55.6, tint: 0x166534 }, { kind: 'bookshelf', x: 20.5, y: 57.4, turn: 2 },
+    // Saf menghadap ke barat, seperti kiblat dari Besuki
+    { kind: 'rug', x: 22.6, y: 53.6, turn: 1, tint: 0x166534 }, { kind: 'rug', x: 22.6, y: 54.7, turn: 1, tint: 0x166534 },
+    { kind: 'rug', x: 22.6, y: 55.8, turn: 1, tint: 0x166534 }, { kind: 'bookshelf', x: 20.5, y: 57.4, turn: 2 },
     // Lapangan
     { kind: 'goal', x: 32, y: 55.8 }, { kind: 'goal', x: 42, y: 55.8, turn: 2 },
     { kind: 'bench', x: 45.4, y: 53.4, turn: 1 }, { kind: 'bench', x: 45.4, y: 57, turn: 1 },

@@ -41,7 +41,7 @@ import {
   ResolvedDevice,
   UniformId,
 } from '../types/game';
-import { DISPLAY_MODE_OPTIONS, playLandscape } from '../utils/displayMode';
+import { DISPLAY_MODE_OPTIONS } from '../utils/displayMode';
 import { formatRupiah } from '../utils/storage';
 import { LeaderboardPanel } from './LeaderboardPanel';
 import { Modal } from './Modal';
@@ -105,6 +105,9 @@ interface TitleScreenProps {
   displayDevice: ResolvedDevice;
   hasTouch: boolean;
   isFullscreen: boolean;
+  /** The game is already drawn on its side. */
+  framed: boolean;
+  onPutar: () => void;
   onToggleFullscreen: () => void;
   onGoogleSignIn: () => void;
   onGoogleSignOut: () => void;
@@ -202,6 +205,8 @@ export function TitleScreen({
   displayDevice,
   hasTouch,
   isFullscreen,
+  framed,
+  onPutar,
   onToggleFullscreen,
   onGoogleSignIn,
   onGoogleSignOut,
@@ -222,7 +227,6 @@ export function TitleScreen({
   );
   const [showNewForm, setShowNewForm] = useState(!existingSave);
   const [panel, setPanel] = useState<'papan' | 'tampilan' | 'kontrol' | null>(null);
-  const [turnHint, setTurnHint] = useState(false);
   const prevAuthUidRef = useRef<string | null>(authUser?.uid ?? null);
   const prevHasSaveRef = useRef<boolean>(Boolean(existingSave));
 
@@ -266,9 +270,6 @@ export function TitleScreen({
   const upright = useMedia('(orientation: portrait)');
   const phoneUpright = hasTouch && upright && !roomy;
   const making = !existingSave || showNewForm;
-  useEffect(() => {
-    if (!upright) setTurnHint(false);
-  }, [upright]);
 
   const board = (untitled: boolean) => (
     <LeaderboardPanel
@@ -537,24 +538,14 @@ export function TitleScreen({
             {!roomy && <ToolButton icon={Trophy} label="Peringkat" onClick={() => setPanel('papan')} />}
             <ToolButton icon={Monitor} label="Tampilan" onClick={() => setPanel('tampilan')} />
             <ToolButton icon={Gamepad2} label="Cara Main" onClick={() => setPanel('kontrol')} />
-            {phoneUpright ? (
-              <ToolButton icon={RotateCw} label="Mendatar" onClick={() => void playLandscape().then((turned) => setTurnHint(!turned))} />
+            {phoneUpright || framed ? (
+              <ToolButton icon={RotateCw} label={framed ? 'Tegak' : 'Mendatar'} onClick={onPutar} />
             ) : (
               <ToolButton icon={isFullscreen ? Minimize : Maximize} label={isFullscreen ? 'Kecilkan' : 'Layar Penuh'} onClick={onToggleFullscreen} />
             )}
           </nav>
         </div>
       </div>
-
-      {turnHint && (
-        <button
-          type="button"
-          onClick={() => setTurnHint(false)}
-          className="fixed inset-x-4 bottom-24 z-30 mx-auto max-w-sm rounded-xl bg-[#0F766E] text-white text-sm font-bold px-4 py-3 shadow-lg text-center cursor-pointer"
-        >
-          Matikan kunci rotasi HP-mu, lalu putar ke posisi mendatar. Permainannya menyesuaikan sendiri.
-        </button>
-      )}
 
       {panel === 'papan' && (
         <Modal id="papan-awal" title="Papan Peringkat" displayDevice={displayDevice} onClose={() => setPanel(null)}>

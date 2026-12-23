@@ -3,6 +3,9 @@ import { UNIFORM_OPTIONS } from '../../data/storyData';
 import { PlayerGender, UniformId } from '../../types/game';
 import { Look } from '../crowd';
 import { NpcSpawn } from '../mapData';
+import { Laku } from '../gerak';
+import type { Act } from '../simulation';
+import { Pose, TEGAK, blend, pose } from './poses';
 import { Batch, CONE, CYL, SPHERE, footShadow, rounded } from './kit';
 
 const APRON = 0x1f4fa3;
@@ -53,12 +56,35 @@ function playerLook(uniform: UniformId, gender: PlayerGender): Look {
   };
 }
 
+/** What goes in the hand for each job, made the first time it is needed. */
+const TOOLS: Partial<Record<Laku, { held: boolean; make: () => Batch }>> = {
+  makan: { held: true, make: () => new Batch().add(CYL, 0xcbd5e1, 0, 0, 0.09, 0, [0.011, 0.2, 0.011], Math.PI / 2).add(SPHERE, 0xcbd5e1, 0, 0.005, 0.2, 0, [0.034, 0.012, 0.046]).add(SPHERE, 0xfefce8, 0, 0.022, 0.2, 0, [0.026, 0.018, 0.034]) },
+  minum: { held: true, make: () => new Batch().add(CYL, 0x7dd3fc, 0, 0.05, 0.05, 0, [0.055, 0.15, 0.055]).add(CYL, 0xe0f2fe, 0, 0.128, 0.05, 0, [0.058, 0.014, 0.058]) },
+  tulis: { held: true, make: () => new Batch().add(CYL, 0xf59e0b, 0, 0.05, 0.03, 0, [0.014, 0.19, 0.014], 0.4).add(CONE, 0x1f2937, 0, -0.05, -0.012, 0, [0.014, 0.04, 0.014], Math.PI + 0.4) },
+  siram: { held: true, make: () => new Batch().add(CYL, 0x15803d, 0, -0.12, 0.06, 0, [0.13, 0.22, 0.13]).add(CYL, 0x166534, 0, -0.08, 0.27, 0, [0.022, 0.3, 0.022], 0.95).add(CYL, 0x4ade80, 0, 0.012, 0.4, 0, [0.055, 0.03, 0.055], 0.95).add(new THREE.TorusGeometry(0.09, 0.016, 6, 14, Math.PI), 0x166534, 0, -0.02, 0.06, Math.PI / 2) },
+  telepon: { held: true, make: () => new Batch().add(rounded(0.11, 0.2, 0.025, 0.012), 0x111827, 0, 0.07, 0.04, 0, 1, -0.5).box(0x67e8f9, 0.09, 0.165, 0.006, 0, 0.076, 0.026).add(SPHERE, 0x111827, 0, 0, 0.04, 0, 0.012) },
+  ambil: { held: true, make: () => new Batch().add(rounded(0.16, 0.2, 0.1, 0.02), 0xf59e0b, 0, 0.03, 0.1).box(0xfffbeb, 0.12, 0.07, 0.104, 0, 0.04, 0.1) },
+  baca: { held: false, make: () => new Batch().add(rounded(0.21, 0.28, 0.025, 0.01), 0x2563eb, -0.1, 0.83, 0.43, 0.22, 1, -0.75).add(rounded(0.21, 0.28, 0.025, 0.01), 0x2563eb, 0.1, 0.83, 0.43, -0.22, 1, -0.75).add(rounded(0.19, 0.26, 0.02, 0.008), 0xfffbeb, -0.096, 0.844, 0.42, 0.22, 1, -0.75).add(rounded(0.19, 0.26, 0.02, 0.008), 0xfffbeb, 0.096, 0.844, 0.42, -0.22, 1, -0.75) },
+  angkat: { held: false, make: () => new Batch().add(rounded(0.42, 0.34, 0.34, 0.03), 0xc68b4f, 0, 0.82, 0.42).box(0xf1e0bd, 0.08, 0.345, 0.345, 0, 0.82, 0.42) },
+  // Tucked in: the blanket comes up to the chest and hides the shoes
+  tidur: { held: false, make: () => new Batch().add(rounded(0.84, 0.94, 0.5, 0.2), 0x0f766e, 0, 0.3, 0).add(rounded(0.86, 0.12, 0.5, 0.055), 0xfcd34d, 0, 0.73, 0.012) },
+  sapu: { held: false, make: () => new Batch().add(CYL, 0xb9793f, 0, 0.7, 0.42, 0, [0.018, 0.8, 0.018], -0.22).add(CONE, 0xd9a441, 0, 0.24, 0.52, 0, [0.16, 0.26, 0.08], -0.22) },
+};
+
 /** A figure about 1.55 tiles tall, with limbs that swing. Faces +z. */
 export class Figure {
   readonly group = new THREE.Group();
   private readonly standing: number;
+  /** Everything but the shadow, so a sleeper can be laid down. */
+  private readonly rig = new THREE.Group();
   private readonly body = new THREE.Group();
+  private readonly shadow: THREE.Object3D;
+  /** Skirt and apron, gathered up when the lap folds. */
+  private readonly hem = new THREE.Group();
   private readonly legs: THREE.Object3D[] = [];
+  private readonly knees: THREE.Object3D[] = [];
+  private readonly tools = new Map<Laku, THREE.Group>();
+  private shown: Pose = TEGAK;
   private readonly arms: THREE.Object3D[] = [];
   private phase = Math.random() * 6;
   private cheer = 0;
@@ -68,11 +94,16 @@ export class Figure {
   private umbrella: THREE.Group | null = null;
   private readonly brolly: number;
 
-  constructor(look: Look) {
+  /** `supple` gives knees; only the player needs them, and they cost draw calls. */
+  constructor(look: Look, supple = false) {
     const tall = look.tall ?? 1;
     this.standing = 1.6 * tall;
     this.group.scale.setScalar(tall);
-    this.group.add(this.body, footShadow(0.95));
+    this.shadow = footShadow(0.95);
+    this.rig.add(this.body);
+    this.group.add(this.rig, this.shadow);
+    this.hem.position.y = 0.57;
+    this.body.add(this.hem);
     this.brolly = BROLLIES[Math.floor(Math.random() * BROLLIES.length)];
 
     const limb = (parts: Batch, x: number, y: number) => {
@@ -82,16 +113,25 @@ export class Figure {
       return pivot;
     };
     for (const side of [-1, 1]) {
+      const shoe = (b: Batch, up: number) =>
+        b.add(rounded(0.17, 0.1, 0.27, 0.05), 0x262626, 0, up - 0.39, 0.04).add(rounded(0.175, 0.035, 0.275, 0.015), 0xf5f5f4, 0, up - 0.43, 0.04);
+      const shin = look.skirt ? look.skin : look.bottom;
       const leg = limb(
-        new Batch()
-          .add(CYL, look.skirt ? look.skin : look.bottom, 0, -0.19, 0, 0, [0.085, 0.38, 0.085])
-          .add(rounded(0.17, 0.1, 0.27, 0.05), 0x262626, 0, -0.39, 0.04)
-          .add(rounded(0.175, 0.035, 0.275, 0.015), 0xf5f5f4, 0, -0.43, 0.04),
+        supple
+          ? new Batch()
+              .add(CYL, look.bottom, 0, -0.09, 0, 0, [look.skirt ? 0.112 : 0.09, 0.2, look.skirt ? 0.1 : 0.09])
+              .add(SPHERE, look.bottom, 0, -0.2, 0, 0, look.skirt ? 0.105 : 0.09)
+          : shoe(new Batch().add(CYL, shin, 0, -0.19, 0, 0, [0.085, 0.38, 0.085]), 0),
         side * 0.12,
         0.45
       );
+      if (supple) {
+        const knee = limb(shoe(new Batch().add(CYL, shin, 0, -0.09, 0, 0, [0.08, 0.2, 0.08]), 0.2), 0, -0.2);
+        this.knees.push(knee);
+        leg.add(knee);
+      }
       this.legs.push(leg);
-      this.group.add(leg);
+      this.rig.add(leg);
 
       const arm = limb(
         new Batch()
@@ -106,15 +146,18 @@ export class Figure {
     }
 
     const b = new Batch();
+    const h = supple ? new Batch() : b;
+    const low = supple ? 0.57 : 0;
     if (look.skirt) {
-      b.add(new THREE.CylinderGeometry(0.22, 0.33, 0.42, 24), look.bottom, 0, 0.36, 0);
+      h.add(new THREE.CylinderGeometry(0.22, 0.33, 0.42, 24), look.bottom, 0, 0.36 - low, 0);
+      if (supple) b.add(rounded(0.42, 0.16, 0.3, 0.07), look.bottom, 0, 0.49, 0);
     } else {
       b.add(rounded(0.44, 0.2, 0.3, 0.09), look.bottom, 0, 0.47, 0);
     }
     b.add(rounded(0.5, 0.48, 0.34, 0.14), look.shirt, 0, 0.76, 0);
     if (look.apron !== undefined) {
+      h.add(new THREE.CylinderGeometry(0.262, look.skirt ? 0.33 : 0.3, 0.3, 20, 1, false, -1.15, 2.3), look.apron, 0, 0.45 - low, 0.02);
       b.add(rounded(0.4, 0.34, 0.06, 0.03), look.apron, 0, 0.74, 0.16)
-        .add(new THREE.CylinderGeometry(0.262, look.skirt ? 0.33 : 0.3, 0.3, 20, 1, false, -1.15, 2.3), look.apron, 0, 0.45, 0.02)
         .box(look.apron, 0.52, 0.05, 0.36, 0, 0.6, 0);
     }
     // A hijab falls over the straps and the tie, so leave them off under one
@@ -167,6 +210,7 @@ export class Figure {
       b.box(0x1f2937, 0.05, 0.012, 0.012, 0, hy + 0.015, 0.258);
     }
     this.body.add(b.mesh());
+    if (h !== b && !h.empty) this.hem.add(h.mesh());
   }
 
   /** Clear height above the ground, umbrella included. */
@@ -197,7 +241,20 @@ export class Figure {
     this.cheer = 0.9;
   }
 
-  animate(dt: number, speed: number, tapping = false) {
+  private tool(laku: Laku | null) {
+    for (const [k, g] of this.tools) g.visible = k === laku;
+    const kind = laku && TOOLS[laku];
+    if (!kind || this.tools.has(laku)) return;
+    const g = new THREE.Group();
+    g.add(kind.make().mesh());
+    if (kind.held) {
+      g.position.set(-0.09, -0.38, 0);
+      this.arms[0].add(g);
+    } else this.body.add(g);
+    this.tools.set(laku, g);
+  }
+
+  animate(dt: number, speed: number, tapping = false, act: Act | null = null) {
     // stride length stays fixed, so feet do not slide at either pace
     this.phase += dt * (speed > 5 || this.gait > 0.2 ? 3 + Math.max(speed, 40) * 0.05 : 2);
     const ease = 1 - Math.exp(-dt * 11);
@@ -205,15 +262,44 @@ export class Figure {
     this.lean += ((speed > 180 ? 0.12 : 0) - this.lean) * ease;
     const swing = this.gait;
     const s = Math.sin(this.phase);
-    this.legs[0].rotation.x = s * swing;
-    this.legs[1].rotation.x = -s * swing;
-    this.arms[0].rotation.x = -s * swing * 0.8;
-    this.arms[1].rotation.x = s * swing * 0.8;
-    this.body.position.y = Math.abs(Math.cos(this.phase)) * 0.055 * swing + s * 0.008 * (1 - swing);
-    this.body.rotation.x = this.lean;
-    // Weight shifts from foot to foot, and the shoulders turn against the hips
-    this.body.rotation.y = -s * swing * 0.12;
-    this.body.rotation.z = tapping ? Math.sin(this.phase * 5) * 0.05 : s * swing * 0.035;
+    const walk: Pose = {
+      ...TEGAK,
+      paha: [s * swing, -s * swing],
+      // The foot coming forward clears the ground
+      lutut: [Math.max(0, -Math.cos(this.phase)) * swing * 0.9, Math.max(0, Math.cos(this.phase)) * swing * 0.9],
+      lengan: [-s * swing * 0.8, s * swing * 0.8],
+      condong: this.lean,
+      // Weight shifts from foot to foot, and the shoulders turn against the hips
+      putar: -s * swing * 0.12,
+      miring: tapping ? Math.sin(this.phase * 5) * 0.05 : s * swing * 0.035,
+    };
+    const busy = act && act.phase !== 'datang' ? act : null;
+    let k = 0;
+    if (busy) {
+      const { sikap, laku, di } = busy.gerak;
+      const goal = pose(sikap, laku, di?.tinggi ?? 0, busy.t);
+      // Changing hands from one job to the next takes a moment as well
+      this.shown = busy.t < dt * 1.5 && busy.k < 0.3 ? goal : blend(this.shown, goal, 1 - Math.exp(-dt * 16));
+      k = busy.k * busy.k * (3 - 2 * busy.k);
+    }
+    this.tool(busy && busy.k > 0.25 ? busy.gerak.laku : null);
+    const p = k ? blend(walk, this.shown, k) : walk;
+    for (const i of [0, 1] as const) {
+      const out = i ? 1 : -1;
+      this.legs[i].rotation.set(p.paha[i], 0, out * p.buka);
+      if (this.knees[i]) this.knees[i].rotation.x = p.lutut[i];
+      this.arms[i].rotation.set(p.lengan[i], 0, -out * p.rapat[i]);
+    }
+    this.rig.position.y = p.naik;
+    this.rig.rotation.x = p.rebah;
+    this.shadow.visible = p.rebah > -0.5;
+    // Lying down, a skirt falls flat as well
+    this.hem.scale.set(1, 1 - p.lipat, 1 + p.rebah * 0.35);
+    this.body.position.y = Math.abs(Math.cos(this.phase)) * 0.055 * swing + s * 0.008 * (1 - swing) * (1 - k);
+    this.body.rotation.set(p.condong, p.putar, p.miring);
+    const held = busy && TOOLS[busy.gerak.laku]?.held ? this.tools.get(busy.gerak.laku) : null;
+    // Cups stay upright however the arm is turned, until they are tipped
+    if (held) held.rotation.x = -p.lengan[0] - p.condong + p.tuang;
     if (this.umbrella?.visible) this.arms[1].rotation.x = -1.15;
     this.cheer = Math.max(0, this.cheer - dt);
     this.group.position.y = this.cheer ? Math.abs(Math.sin(this.cheer * 7)) * 0.28 : 0;
@@ -274,5 +360,5 @@ export function makeNpc(spawn: NpcSpawn): Figure | Critter {
 }
 
 export function makePlayer(uniform: UniformId, gender: PlayerGender): Figure {
-  return new Figure(playerLook(uniform, gender));
+  return new Figure(playerLook(uniform, gender), true);
 }
