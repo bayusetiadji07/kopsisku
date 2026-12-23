@@ -132,7 +132,7 @@ describe('cuaca', () => {
 });
 
 describe('perabot dan hujan di dunia', () => {
-  const full: Fittings = { rak: 3, kulkas: 3, etalase: 3, gudang: 3, stage: 4 };
+  const full: Fittings = { rak: 3, kulkas: 3, etalase: 3, gudang: 3, stage: 4, kipas: 1, bacaan: 1, cuci: 1, wisata: 1 };
   const bridge: WorldBridge = {
     mapId: 'school', playerX: 17.5 * TILE_SIZE, playerY: 21 * TILE_SIZE, uniform: 'smp-biru', gender: 'female', displayDevice: 'desktop',
     playerName: 'Alya', timePhase: 'ISTIRAHAT', day: 1, stock: { alatTulis: 50, snack: 50, atribut: 50 }, shelfCapacity: 100, satisfaction: 4.5,

@@ -96,6 +96,7 @@ export type InteractableType =
   | 'obj_bangku_sekolah'
   | 'obj_bangku_lapangan'
   | 'obj_papan_hitung'
+  | 'obj_papan_impian'
   /** Someone from the day's random crowd. */
   | `acak_${number}`
   | 'portal_to_wholesale'
