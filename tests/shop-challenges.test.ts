@@ -10,7 +10,6 @@ import {
   generateBukuUtang,
   generateDataPengunjung,
   generateDiskonBertingkat,
-  generateKasirLengkap,
   generateKemasUlang,
   generatePanenKebun,
   generatePesanStok,
@@ -40,11 +39,14 @@ import {
   generateSurvei,
 } from '../src/utils/coopChallenges';
 import { BONUS } from '../src/utils/bonus';
+import { generateLayani } from '../src/utils/serve';
 import { formatRibuan, formatRupiah, parseNumericInput } from '../src/utils/storage';
 
 const GRADES: GradeLevel[] = [7, 8, 9];
 const ALL: Record<string, (g: GradeLevel) => ChallengeData> = {
-  kasir: (g) => generateKasirLengkap(g, 'free'),
+  layani: (g) => generateLayani(g),
+  layaniBab3: (g) => generateLayani(g, { mode: 'bab3' }),
+  layaniUtang: (g) => generateLayani(g, { credit: { owed: 6500 } }),
   utang: generateBukuUtang,
   stok: generatePesanStok,
   resep: generateResepKantin,
@@ -87,6 +89,15 @@ describe.each(Object.entries(ALL))('%s', (_name, make) => {
           continue;
         }
         expect(s.expectedAnswer).toBeGreaterThan(0);
+        if (s.inputType === 'basket') {
+          for (const item of s.shelf!) {
+            const n = s.wanted![item.id];
+            if (!n) continue;
+            expect(item.out).toBe(false);
+            expect(s.hints.pembahasan).toContain(`${n} ${item.name}`);
+          }
+          continue;
+        }
         if (s.inputType === 'cash') {
           expect(s.hints.pembahasan).toContain(formatRupiah(s.expectedAnswer));
           expect(canGiveChange(s.drawer!, s.expectedAnswer)).toBe(true);

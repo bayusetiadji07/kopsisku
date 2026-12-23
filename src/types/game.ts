@@ -180,11 +180,23 @@ export interface PromoCompareOption {
  * One link of a multi-step problem. Each step's answer feeds the next, the way
  * a real shop sum does: what they owe, then what they paid, then the change.
  */
+export interface ShelfItem {
+  id: string;
+  name: string;
+  price: number;
+  shelf: keyof ShelfStock;
+  /** Sold out: shown on the shelf, but cannot be taken. */
+  out?: boolean;
+}
+
 export interface ChallengeStep {
   title: string;
   prompt: string;
-  /** `cash` is answered by handing over notes and coins from the drawer. */
-  inputType: 'currency' | 'percent' | 'number' | 'cash' | 'choice';
+  /**
+   * `cash` is answered by handing over notes and coins from the drawer,
+   * `basket` by taking the right goods off the shelf.
+   */
+  inputType: 'currency' | 'percent' | 'number' | 'cash' | 'choice' | 'basket';
   inputLabel: string;
   inputPlaceholder?: string;
   unitSuffix?: string;
@@ -192,6 +204,11 @@ export interface ChallengeStep {
   choices?: { id: string; label: string; detail?: string }[];
   expectedChoiceId?: string;
   drawer?: { value: number; count: number }[];
+  shelf?: ShelfItem[];
+  /** How many of each, by id. */
+  wanted?: Record<string, number>;
+  /** Figures that only appear from this step on; the reading text makes way. */
+  table?: { head: string[]; rows: string[][] };
   /** A reading step: scored apart from the arithmetic in the journal. */
   skill?: 'literasi';
   hints: { konsep: string; langkah: string; pembahasan: string };
@@ -234,6 +251,10 @@ export interface ChallengeData {
   table?: { head: string[]; rows: string[][] };
   /** Teks untuk dibaca sebelum menjawab. */
   passage?: { title: string; byline: string; paragraphs: string[] };
+  /** Units sold from each shelf, when the buyer's list is known. */
+  goods?: ShelfStock;
+  /** The buyer could not pay it all: decide on the rest afterwards. */
+  credit?: { who: string; short: number; paid: number };
   /** Kebiasaan yang tercatat bila tugas ini selesai, dan lama tugasnya. */
   habit?: HabitId;
   minutes?: number;
