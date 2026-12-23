@@ -9,6 +9,8 @@ import {
   ResolvedDevice,
 } from '../types/game';
 import { BonusLog, BonusMission, bonusDone } from '../utils/bonus';
+import { Conduct, decided } from '../utils/conduct';
+import { Nilai } from '../utils/incidents';
 import { downloadRekapCSV, formatRupiah } from '../utils/storage';
 import { BonusList } from './BonusList';
 
@@ -19,10 +21,17 @@ interface QuestLogModalProps {
   activeStep: QuestStep | null;
   literasi: { asked: number; firstTry: number };
   bonus: BonusLog;
+  conduct: Conduct;
   onGuideBonus: (m: BonusMission) => void;
   onDropBonus: () => void;
   displayDevice?: ResolvedDevice;
 }
+
+const NILAI_LOOK: Record<Nilai, { label: string; tone: string }> = {
+  baik: { label: 'Tepat', tone: 'bg-[#ECFDF5] text-[#065F46]' },
+  cukup: { label: 'Bisa lebih baik', tone: 'bg-[#FEF3C7] text-[#92400E]' },
+  kurang: { label: 'Perlu dipikirkan', tone: 'bg-[#FEF2F2] text-[#991B1B]' },
+};
 
 const CATEGORIES: NumeracyCategory[] = [
   'Bilangan',
@@ -39,6 +48,7 @@ export function QuestLogModal({
   activeStep,
   literasi,
   bonus,
+  conduct,
   onGuideBonus,
   onDropBonus,
   displayDevice = 'desktop',
@@ -244,7 +254,7 @@ export function QuestLogModal({
               </div>
               <button
                 type="button"
-                onClick={() => downloadRekapCSV(save, literasi)}
+                onClick={() => downloadRekapCSV(save, literasi, { baik: conduct.count.baik, semua: decided(conduct) })}
                 className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
               >
                 <Download className="w-4 h-4" />
@@ -293,6 +303,30 @@ export function QuestLogModal({
                 </tbody>
               </table>
             </div>
+
+            <section className="p-4 rounded-xl bg-white border border-[#E5D3B3]">
+              <h3 className="text-sm font-bold">Sikap saat ada kejadian</h3>
+              {decided(conduct) === 0 ? (
+                <p className="mt-1 text-sm text-[#6D5647]">Mulai Bab 2, kadang ada kejadian yang meminta keputusanmu. Catatannya muncul di sini.</p>
+              ) : (
+                <>
+                  <p className="mt-1 text-sm text-[#5D473A]">
+                    <span className="font-mono-num font-bold text-[#0F766E]">{conduct.count.baik} dari {decided(conduct)}</span> keputusan sudah tepat.
+                  </p>
+                  <ul className="mt-2 divide-y divide-[#EFE4D0]">
+                    {conduct.recent.slice(0, 5).map((d) => (
+                      <li key={`${d.day}${d.title}`} className="py-2 flex items-start justify-between gap-3 text-sm">
+                        <span className="min-w-0">
+                          <span className="block font-semibold">{d.title}</span>
+                          <span className="block text-xs sm:text-sm text-[#6D5647]">Hari ke-{d.day} · {d.label}</span>
+                        </span>
+                        <span className={`shrink-0 px-2 py-1 rounded-lg text-xs font-bold ${NILAI_LOOK[d.nilai].tone}`}>{NILAI_LOOK[d.nilai].label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
           </div>
         )}
       </div>

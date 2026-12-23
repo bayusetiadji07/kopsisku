@@ -102,6 +102,7 @@ import {
   generatePesanStok,
   generateResepKantin,
   generateStrategiHarga,
+  shuffled,
 } from './utils/shopChallenges';
 import {
   DAY_ENDS,
@@ -163,6 +164,17 @@ import {
   settleDebts,
 } from './utils/debt';
 import { BUYERS, drawFor, generateLayani } from './utils/serve';
+import {
+  Conduct,
+  EMPTY_CONDUCT,
+  clearConduct,
+  decide,
+  loadConduct,
+  nextIncident,
+  persistConduct,
+  settleConduct,
+} from './utils/conduct';
+import { INCIDENTS, Incident, NILAI_SCORE, Option } from './utils/incidents';
 import { generateAmanah } from './utils/habitChallenges';
 import {
   EMPTY_LOG,
@@ -322,8 +334,15 @@ function buildStoryChallenge(
   }
 }
 
+/** How often a job at the co-op leads to something that calls for a choice. */
+const INCIDENT_CHANCE = 0.45;
+
 /** For a decision on credit that keeps to the co-op's rules. */
 const CREDIT_SCORE = 25;
+
+/** Pocket money gained or given up over something that happened; never below zero. */
+const pocket = (d: Diri, amount = 0): Diri =>
+  amount ? earn(d, 'Kejadian di koperasi', Math.max(-d.dompet, amount)) : d;
 
 const bonusLine = (p: Person, text: string): DialogLine => ({
   speakerId: p.speaker,
@@ -373,6 +392,9 @@ export default function App() {
   /** A buyer waiting to hear whether they may owe the rest. */
   const [credit, setCredit] = useState<(CreditAsk & { goods: ShelfStock }) | null>(null);
   const [debtsOpen, setDebtsOpen] = useState(false);
+  const [conduct, setConduct] = useState<Conduct>(EMPTY_CONDUCT);
+  /** What is happening now: its sums come first, the choice after. */
+  const incidentRef = useRef<Incident | null>(null);
   const [diri, setDiri] = useState<Diri>(() => newDiri(1));
   const [tired, setTired] = useState(false);
   const [diriOpen, setDiriOpen] = useState(false);
@@ -394,7 +416,7 @@ export default function App() {
   const demandRef = useRef('');
   const skyRef = useRef<string | null>(null);
   /** The dark between one day and the next. */
-  const [dawn, setDawn] = useState<{ day: number; time: string; text: string; sky: string; utang: string } | null>(null);
+  const [dawn, setDawn] = useState<{ day: number; time: string; text: string; sky: string; kabar: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const [cashierFeedback, setCashierFeedback] = useState<{
@@ -658,6 +680,7 @@ export default function App() {
     setHabitLog(loadHabitLog(uid));
     setBonus(loadBonus(uid));
     setDebts(loadDebts(uid));
+    setConduct(loadConduct(uid));
     setDiri(loadDiri(uid, latestSaveRef.current?.day ?? 1));
   }, [playing, authUser]);
 
@@ -665,6 +688,14 @@ export default function App() {
     (next: DebtBook) => {
       setDebts(next);
       persistDebts(next, authUser?.uid ?? null);
+    },
+    [authUser]
+  );
+
+  const updateConduct = useCallback(
+    (next: Conduct) => {
+      setConduct(next);
+      persistConduct(next, authUser?.uid ?? null);
     },
     [authUser]
   );
@@ -728,7 +759,8 @@ export default function App() {
 
   useEffect(() => {
     if (!dawn) return;
-    const timer = window.setTimeout(() => setDawn(null), 6000);
+    // News of what was decided earlier takes longer to read
+    const timer = window.setTimeout(() => setDawn(null), 6000 + dawn.kabar.length * 50);
     return () => window.clearTimeout(timer);
   }, [dawn]);
 
@@ -845,9 +877,11 @@ export default function App() {
       const done = doneOn(log, day).length;
       const bonus = healthyDayBonus(done);
       const wake = asleepOnTime ? WAKE_EARLY : WAKE_LATE;
-      updateDiri((d) => nextDay(d, day + 1, asleepOnTime));
       const settled = settleDebts(debts, day + 1);
       updateDebts(settled.book);
+      const after = settleConduct(conduct, day + 1);
+      updateConduct(after.conduct);
+      updateDiri((d) => pocket(nextDay(d, day + 1, asleepOnTime), after.saku));
       setBedOpen(false);
       setNearest(null);
       setGuide(null);
@@ -861,8 +895,8 @@ export default function App() {
               currentMap: 'school',
               playerX: Math.round(HOME_WAKE.x * TILE_SIZE),
               playerY: Math.round(HOME_WAKE.y * TILE_SIZE),
-              cash: prev.cash + settled.paid,
-              satisfaction: Math.min(5, prev.satisfaction + bonus),
+              cash: Math.max(0, prev.cash + settled.paid + after.cash),
+              satisfaction: Math.max(1, Math.min(5, prev.satisfaction + bonus + after.mood)),
             }
           : prev
       );
@@ -877,11 +911,11 @@ export default function App() {
             : 'Kamu tidur terlalu larut dan bangun kesiangan. Malam ini coba tidur lebih awal.'
         } ${daySummary(diri)}`,
         sky: [forecast(day + 1), advice(day + 1, diri.owned.includes('payung'))].filter(Boolean).join(' '),
-        utang: settled.news.join(' '),
+        kabar: [...after.news, ...settled.news].join(' '),
       });
       soundFX.playNotification();
     },
-    [save, habitLog, updateLog, diri, updateDiri, debts, updateDebts]
+    [save, habitLog, updateLog, diri, updateDiri, debts, updateDebts, conduct, updateConduct]
   );
 
   useEffect(() => {
@@ -993,6 +1027,9 @@ export default function App() {
     setBonus(EMPTY_BONUS);
     clearDebts(uid);
     setDebts(EMPTY_BOOK);
+    clearConduct(uid);
+    setConduct(EMPTY_CONDUCT);
+    incidentRef.current = null;
     setCredit(null);
     setDebtsOpen(false);
     setReward(null);
@@ -1206,6 +1243,30 @@ export default function App() {
       prev ? { ...prev, cash: prev.cash + paid, satisfaction: Math.max(1, Math.min(5, prev.satisfaction + mood)) } : prev
     );
     return says;
+  };
+
+  const decideIncident = (incident: Incident, option: Option) => {
+    if (!save) return;
+    const score = NILAI_SCORE[option.nilai];
+    const { cash = 0, mood = 0, saku } = option.now;
+    updateConduct(decide(conduct, incident, option, save.day));
+    updateDiri((d) => pocket(d, saku));
+    setSave((prev) =>
+      prev
+        ? {
+            ...prev,
+            cash: Math.max(0, prev.cash + cash),
+            satisfaction: Math.max(1, Math.min(5, prev.satisfaction + mood)),
+            numeracyPoints: prev.numeracyPoints + score,
+          }
+        : prev
+    );
+    const { speaker, name, role } = incident.who;
+    const expression = option.nilai === 'baik' ? 'happy' : 'normal';
+    setDialogLines([
+      { speakerId: speaker, speakerName: name, speakerRole: role, expression, text: option.says },
+      { speakerId: 'bu_rahma', speakerName: 'Bu Rahma', speakerRole: 'Pembina Koperasi', expression, text: `${score ? `+${score} skor. ` : ''}${option.rahma}` },
+    ]);
   };
 
   const guideBonus = (m: BonusMission) => {
@@ -1832,15 +1893,29 @@ export default function App() {
         setDialogLines([bonusLine(mission.from, mission.thanks)]);
         payBonus(mission);
       }
+    } else if (incidentRef.current?.challenge.id === data.id) {
+      const incident = incidentRef.current;
+      incidentRef.current = null;
+      setChoice({
+        title: incident.ask,
+        subtitle: incident.recap,
+        must: true,
+        options: shuffled(incident.options).map((o) => ({ label: o.label, about: o.about, run: () => decideIncident(incident, o) })),
+      });
     } else if (data.credit) {
       setCredit({ ...data.credit, goods: data.goods! });
-    } else if (data.stationKind !== 'event' && data.stationKind !== 'kebiasaan' && Math.random() < 0.25) {
+    } else if (data.stationKind !== 'event' && data.stationKind !== 'kebiasaan') {
+      const { gradeLevel } = save.profile;
+      const id = save.chapter >= 2 && Math.random() < INCIDENT_CHANCE ? nextIncident(conduct, save.day) : null;
+      if (!id && Math.random() >= 0.25) return;
       window.setTimeout(() => {
         // Something else may have come up meanwhile, such as a new stage
         if (overlayRef.current) return;
         soundFX.playNotification();
+        const incident = id ? INCIDENTS[id](gradeLevel) : null;
+        incidentRef.current = incident;
         setActiveChallenge({
-          data: generateRandomEventChallenge(save.profile.gradeLevel),
+          data: incident?.challenge ?? generateRandomEventChallenge(gradeLevel),
           advancesStoryStep: false,
         });
       }, 650);
@@ -1890,6 +1965,9 @@ export default function App() {
     setBonus(EMPTY_BONUS);
     clearDebts(uid);
     setDebts(EMPTY_BOOK);
+    clearConduct(uid);
+    setConduct(EMPTY_CONDUCT);
+    incidentRef.current = null;
     setCredit(null);
     setDebtsOpen(false);
     setReward(null);
@@ -2156,7 +2234,7 @@ export default function App() {
           <span className="font-mono-num text-2xl text-amber-300">{dawn.time}</span>
           <span className="max-w-md text-base">{dawn.text}</span>
           <span className="mt-2 max-w-md text-base text-[#BFDBFE]">{dawn.sky}</span>
-          {dawn.utang && <span className="mt-2 max-w-md text-base text-[#FDE68A]">{dawn.utang}</span>}
+          {dawn.kabar && <span className="mt-2 max-w-md text-base text-[#FDE68A]">{dawn.kabar}</span>}
         </button>
       )}
 
@@ -2265,6 +2343,7 @@ export default function App() {
         activeStep={activeStep}
         literasi={habitLog.literasi}
         bonus={bonus}
+        conduct={conduct}
         onGuideBonus={guideBonus}
         onDropBonus={() => {
           updateBonus(dropBonus(bonus));
