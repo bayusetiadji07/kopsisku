@@ -135,7 +135,14 @@ export function closeDay(f: Fund, day: number, value: number, cash: number): { f
   const earned = f.morning?.day === day ? value - f.morning.value : 0;
   const fromShop = Math.max(0, Math.min(f.plan.share, Math.floor(Math.min(earned, cash) / 1000) * 1000));
   const fund = enter(f, day, { dues: duesOf(d), profit: fromShop });
-  const short = fromShop < f.plan.share ? ` Untung koperasi kemarin hanya cukup menyumbang ${rp(fromShop)}.` : '';
+  const short =
+    fromShop >= f.plan.share
+      ? ''
+      : fromShop > 0
+      ? ` Untung koperasi kemarin hanya cukup menyumbang ${rp(fromShop)}.`
+      : earned < 1000
+      ? ' Kemarin koperasi belum untung, jadi kaleng hanya terisi dari iuran.'
+      : ' Uang kas kemarin sudah terpakai, jadi kaleng hanya terisi dari iuran.';
   const left = daysLeft(fund, d, f.plan.share);
   const news = left
     ? `Kaleng impian bertambah ${rp(fund.saved - f.saved)}.${short} Kira-kira ${left} hari lagi untuk ${d.title.toLowerCase()}.`

@@ -66,6 +66,15 @@ describe('closing the day', () => {
     expect(closeDay(saving({ morning: null }), 1, 260000, 260000).fromShop).toBe(0);
   });
 
+  it('says why the shop gave less than it promised, and never that it gave nothing at all in rupiah', () => {
+    const news = (value: number, cash: number) => closeDay(saving(), 1, value, cash).news;
+    expect(news(260000, 260000)).not.toMatch(/koperasi|kas/);
+    expect(news(207500, 207500)).toContain(`hanya cukup menyumbang ${rp(7000)}`);
+    expect(news(200000, 200000)).toContain('Kemarin koperasi belum untung');
+    expect(news(290000, 0)).toContain('Uang kas kemarin sudah terpakai');
+    expect(news(200000, 200000)).not.toContain(`${rp(0)}.`);
+  });
+
   it('asks nothing of anyone without a plan, or once there is enough', () => {
     expect(closeDay({ ...saving(), plan: null }, 1, 260000, 260000)).toMatchObject({ fromShop: 0, news: '' });
     const full = closeDay(saving({ saved: 80000 }), 1, 260000, 260000);
