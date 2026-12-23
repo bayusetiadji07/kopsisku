@@ -1,4 +1,5 @@
 import { InteractableInfo, InteractableType, MapId } from '../types/game';
+import type { DreamId } from '../utils/impian';
 import type { Look, RoamKind } from './crowd';
 
 /**
@@ -101,11 +102,15 @@ export type PropKind =
   | 'planter'
   | 'bunting'
   | 'trophy'
-  | 'quiz_board';
+  | 'quiz_board'
+  | 'dream_board'
+  | 'dream_photo'
+  | 'fan'
+  | 'sink';
 
-/** What the co-op has bought, and the stage it has reached. */
-export type Fittings = Record<'rak' | 'kulkas' | 'etalase' | 'gudang' | 'stage', number>;
-export const NO_FITTINGS: Fittings = { rak: 0, kulkas: 0, etalase: 0, gudang: 0, stage: 1 };
+/** What the co-op has bought, the stage it has reached, and the shared dreams that came true. */
+export type Fittings = Record<'rak' | 'kulkas' | 'etalase' | 'gudang' | 'stage' | DreamId, number>;
+export const NO_FITTINGS: Fittings = { rak: 0, kulkas: 0, etalase: 0, gudang: 0, stage: 1, kipas: 0, bacaan: 0, cuci: 0, wisata: 0 };
 
 export interface Prop {
   kind: PropKind;
@@ -167,6 +172,9 @@ export const PROP_SIZE: Partial<
   planter: { w: 0.6, d: 0.6, h: 0.9 },
   trophy: { w: 0.6, d: 0.6, h: 1.4 },
   quiz_board: { w: 1.9, d: 0.2, h: 2.1 },
+  dream_board: { w: 1.7, d: 0.2, h: 2.1 },
+  fan: { w: 0.5, d: 0.5, h: 1.6 },
+  sink: { w: 1.5, d: 0.5, h: 1.3 },
 };
 
 export interface NpcSpawn {
@@ -381,6 +389,12 @@ export const SCHOOL_MAP: WorldMap = {
     { kind: 'planter', x: 16.4, y: 10.5, needs: { key: 'stage', level: 3 } },
     { kind: 'planter', x: 21.6, y: 10.5, needs: { key: 'stage', level: 3 } },
     { kind: 'trophy', x: 13.8, y: 6.6, needs: { key: 'stage', level: 4 } },
+    // Impian bersama yang sudah terwujud
+    { kind: 'dream_photo', x: 13.6, y: 10.4, needs: { key: 'wisata', level: 1 } },
+    { kind: 'fan', x: 2.8, y: 9.9, needs: { key: 'kipas', level: 1 } },
+    { kind: 'fan', x: 2.8, y: 15.2, needs: { key: 'kipas', level: 1 } },
+    { kind: 'bookshelf', x: 59.4, y: 8.6, turn: 1, needs: { key: 'bacaan', level: 1 } },
+    { kind: 'sink', x: 27, y: 9.45, needs: { key: 'cuci', level: 1 } },
     // Ruang guru dan kelas
     { kind: 'desk', x: 4, y: 4.2 },
     { kind: 'desk', x: 8, y: 4.2 },
@@ -409,6 +423,7 @@ export const SCHOOL_MAP: WorldMap = {
     // Halaman
     { kind: 'flagpole', x: 18, y: 11.2 },
     { kind: 'quiz_board', x: 23.2, y: 10.4 },
+    { kind: 'dream_board', x: 13.6, y: 10.4 },
     { kind: 'hoop', x: 12.6, y: 16 }, { kind: 'hoop', x: 23.4, y: 16, turn: 2 },
     { kind: 'bench', x: 11.5, y: 13.5, turn: 3 }, { kind: 'bench', x: 11.5, y: 18.2, turn: 3 },
     { kind: 'bench', x: 24.4, y: 12.8, turn: 1 }, { kind: 'bench', x: 24.4, y: 19, turn: 1 },
@@ -575,6 +590,7 @@ export const SCHOOL_MAP: WorldMap = {
     { id: 'obj_sofa', label: 'Sofa', action: 'Istirahat di Sofa', x: 5.2, y: 52.7 },
     { id: 'obj_kamar_mandi', label: 'Kamar Mandi', action: 'Mandi', x: 16.6, y: 58.1 },
     { id: 'obj_dispenser', label: 'Dispenser Air', action: 'Isi Air Minum', x: 34.2, y: 3.5 },
+    { id: 'obj_papan_impian', label: 'Papan Impian', action: 'Lihat Papan Impian', x: 13.4, y: 11.1 },
     { id: 'obj_papan_hitung', label: 'Papan Hitung Cepat', action: 'Main Hitung Cepat', x: 23, y: 11.1 },
     { id: 'obj_bangku_sekolah', label: 'Bangku Halaman', action: 'Duduk Istirahat', x: 23.7, y: 12.8 },
     { id: 'obj_bangku_lapangan', label: 'Bangku Lapangan', action: 'Duduk Istirahat', x: 44.7, y: 57 },

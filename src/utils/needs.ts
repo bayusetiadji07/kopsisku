@@ -147,7 +147,8 @@ function weatherToll(d: Diri, sky?: Exposure) {
   return toll;
 }
 
-export function passTime(d: Diri, minutes: number, sky?: Exposure): Diri {
+/** `ease` is what the school has built: under 1, that need runs down more slowly. */
+export function passTime(d: Diri, minutes: number, sky?: Exposure, ease = { ceria: 1, bersih: 1 }): Diri {
   const m = Math.min(LONGEST_GAP, Math.max(0, minutes));
   if (!m) return d;
   // A clock that jumps means time spent on a task, not out in the weather
@@ -155,8 +156,8 @@ export function passTime(d: Diri, minutes: number, sky?: Exposure): Diri {
   return affect(d, {
     kenyang: -PER_MINUTE.kenyang * m,
     minum: -PER_MINUTE.minum * m * (d.owned.includes('botol') ? 0.7 : 1) * toll.minum,
-    bersih: -PER_MINUTE.bersih * m * toll.bersih,
-    ceria: -PER_MINUTE.ceria * m * (d.owned.includes('buku') ? 0.6 : 1) * toll.ceria,
+    bersih: -PER_MINUTE.bersih * m * toll.bersih * ease.bersih,
+    ceria: -PER_MINUTE.ceria * m * (d.owned.includes('buku') ? 0.6 : 1) * toll.ceria * ease.ceria,
     stamina: -PER_MINUTE.stamina * m * (starved(d) ? 3 : 1),
   });
 }

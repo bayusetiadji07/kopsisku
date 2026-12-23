@@ -92,6 +92,33 @@ function propModel(p: Prop): Batch {
         .box(0xfef3c7, 0.26, 0.05, 0.012, 0.58, 1.6, 0.07)
         .box(0xfcd34d, 0.26, 0.05, 0.012, 0.1, 1.24, 0.07).box(0xfcd34d, 0.26, 0.05, 0.012, 0.1, 1.13, 0.07).box(0xfcd34d, 0.3, 0.05, 0.012, 0.58, 1.18, 0.07);
       break;
+    case 'dream_board':
+      // papan gabus bertiang, kartu impian, dan kaleng tabungan di bawahnya
+      for (const x of [-w / 2 + 0.08, w / 2 - 0.08]) b.box(WOOD_DARK, 0.1, 2.1, 0.1, x, 1.05, 0);
+      b.box(WOOD, w, 1.15, 0.08, 0, 1.4, 0).box(0xc99a63, w - 0.16, 0.99, 0.03, 0, 1.4, 0.05).box(0x0f766e, w + 0.14, 0.1, 0.3, 0, 2.12, 0.04);
+      [[-0.48, 1.62, 0xfde68a, -0.08], [0, 1.66, 0xa7f3d0, 0.05], [0.48, 1.6, 0xfbcfe8, -0.04], [-0.46, 1.18, 0xbfdbfe, 0.06]].forEach(([x, y, c, tilt]) =>
+        b.add(new THREE.BoxGeometry(0.36, 0.34, 0.012).rotateZ(tilt), c, x, y, 0.072).add(SPHERE, 0xdc2626, x, y + 0.13, 0.09, 0, 0.028)
+      );
+      b.box(WOOD_DARK, 0.5, 0.05, 0.3, 0.45, 0.74, 0.16).add(CYL, 0xf59e0b, 0.45, 0.89, 0.18, 0, [0.12, 0.26, 0.12]).add(CYL, 0xfef3c7, 0.45, 1.03, 0.18, 0, [0.125, 0.025, 0.125]);
+      break;
+    case 'dream_photo':
+      // foto pantai dari studi wisata, disematkan di papan
+      b.box(0xffffff, 0.66, 0.44, 0.014, 0.28, 1.2, 0.09).box(0x7dd3fc, 0.58, 0.18, 0.012, 0.28, 1.31, 0.1).box(0x0ea5e9, 0.58, 0.08, 0.012, 0.28, 1.18, 0.1)
+        .box(0xfde68a, 0.58, 0.1, 0.012, 0.28, 1.09, 0.1).add(SPHERE, 0xf59e0b, 0.46, 1.33, 0.105, 0, 0.04).add(SPHERE, 0x0f766e, 0.28, 1.41, 0.11, 0, 0.028);
+      break;
+    case 'fan':
+      b.add(CYL, 0x334155, 0, 0.03, 0, 0, [0.24, 0.06, 0.24]).add(CYL, 0x94a3b8, 0, 0.6, 0, 0, [0.03, 1.15, 0.03]).add(CYL, 0x334155, 0, 1.28, -0.02, 0, [0.09, 0.2, 0.09], Math.PI / 2)
+        .add(new THREE.TorusGeometry(0.33, 0.022, 8, 28), 0x0f766e, 0, 1.28, 0.12);
+      for (let i = 0; i < 3; i++) b.add(new THREE.BoxGeometry(0.13, 0.56, 0.02).rotateZ((i * Math.PI) / 3), 0x7dd3fc, 0, 1.28, 0.1);
+      b.add(SPHERE, 0xf8fafc, 0, 1.28, 0.13, 0, 0.06);
+      break;
+    case 'sink':
+      b.box(0xe0f2fe, w, 1.3, 0.05, 0, 0.65, -d / 2 + 0.03).add(rounded(w, 0.16, d, 0.05), 0xf8fafc, 0, 0.78, 0).box(0xcbd5e1, w - 0.2, 0.68, 0.24, 0, 0.35, -0.08);
+      for (const x of [-0.38, 0.38]) {
+        b.add(CYL, 0x7dd3fc, x, 0.865, 0.04, 0, [0.22, 0.02, 0.16]).add(CYL, 0x64748b, x, 1, -0.14, 0, [0.025, 0.26, 0.025]).box(0x64748b, 0.04, 0.04, 0.18, x, 1.12, -0.07);
+      }
+      b.add(CYL, 0x22c55e, 0, 0.95, -0.05, 0, [0.055, 0.18, 0.055]).box(0x0f766e, 0.5, 0.18, 0.02, 0, 1.18, -d / 2 + 0.065);
+      break;
     case 'shelf':
       b.box(WOOD_DARK, w, 1.85, 0.05, 0, 0.93, -d / 2 + 0.03);
       for (const x of [-w / 2 + 0.05, w / 2 - 0.05]) b.box(WOOD, 0.09, 1.9, d, x, 0.95, 0);

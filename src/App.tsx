@@ -49,6 +49,7 @@ import { MapModal } from './components/MiniMap';
 import { ChapterCutscene } from './components/ChapterCutscene';
 import { DialogBox } from './components/DialogBox';
 import { StepChallengePanel } from './components/StepChallengePanel';
+import { ImpianModal } from './components/ImpianModal';
 import { SprintModal } from './components/SprintModal';
 import { EndingScreenModal } from './components/EndingScreenModal';
 import { GameHUD } from './components/GameHUD';
@@ -175,6 +176,24 @@ import {
   persistConduct,
   settleConduct,
 } from './utils/conduct';
+import { koperasiValue } from './utils/endingTier';
+import {
+  DreamId,
+  EMPTY_FUND,
+  FULFIL_SCORE,
+  Fund,
+  built,
+  clearFund,
+  closeDay,
+  dreamById,
+  ease,
+  fulfil,
+  give,
+  isDone,
+  loadFund,
+  persistFund,
+  startPlan,
+} from './utils/impian';
 import { EMPTY_SPRINT, SprintId, SprintLog, clearSprint, finishSprint, loadSprint, persistSprint } from './utils/sprint';
 import { INCIDENTS, Incident, NILAI_SCORE, Option } from './utils/incidents';
 import { generateAmanah } from './utils/habitChallenges';
@@ -343,6 +362,16 @@ const INCIDENT_CHANCE = 0.45;
 const CREDIT_SCORE = 25;
 
 /** Pocket money gained or given up over something that happened; never below zero. */
+/** A trip takes the rest of the afternoon. */
+const TRIP_LEAVES_BY = 14 * 60;
+
+const DREAM_THANKS: Record<DreamId, Omit<DialogLine, 'expression'>> = {
+  kipas: { speakerId: 'bu_nila', speakerName: 'Bu Nila', speakerRole: 'Guru Bahasa Indonesia', text: 'Kipasnya sudah berputar di 7A dan 7B! Siang ini anak-anak tidak lagi mengipas pakai buku tulis.' },
+  bacaan: { speakerId: 'pak_budi', speakerName: 'Pak Budi', speakerRole: 'Penjaga Perpustakaan', text: 'Rak barunya sudah berdiri, dan bukunya langsung dikerubungi. Silakan jadi pembaca pertama di Pojok Baca.' },
+  cuci: { speakerId: 'bu_tini', speakerName: 'Bu Tini', speakerRole: 'Penjaga Kantin', text: 'Wastafelnya sudah mengalir di depan kantin. Sekarang semua cuci tangan dulu sebelum makan.' },
+  wisata: { speakerId: 'dimas', speakerName: 'Dimas', speakerRole: 'Ketua OSIS', text: 'Seru sekali di Pasir Putih! Kita melihat perahu nelayan dan mencatat harga di warung pantai. Fotonya sudah kupasang di papan.' },
+};
+
 const pocket = (d: Diri, amount = 0): Diri =>
   amount ? earn(d, 'Kejadian di koperasi', Math.max(-d.dompet, amount)) : d;
 
@@ -396,6 +425,8 @@ export default function App() {
   const [debtsOpen, setDebtsOpen] = useState(false);
   const [sprints, setSprints] = useState<SprintLog>(EMPTY_SPRINT);
   const [sprintOpen, setSprintOpen] = useState(false);
+  const [fund, setFund] = useState<Fund>(EMPTY_FUND);
+  const [impianOpen, setImpianOpen] = useState(false);
   const [conduct, setConduct] = useState<Conduct>(EMPTY_CONDUCT);
   /** What is happening now: its sums come first, the choice after. */
   const incidentRef = useRef<Incident | null>(null);
@@ -686,6 +717,10 @@ export default function App() {
     setDebts(loadDebts(uid));
     setConduct(loadConduct(uid));
     setSprints(loadSprint(uid));
+    const tin = loadFund(uid);
+    const at = latestSaveRef.current;
+    // A tin that has not seen this morning counts today's profit from now on
+    setFund(at && tin.morning?.day !== at.day ? { ...tin, morning: { day: at.day, value: koperasiValue(at) } } : tin);
     setDiri(loadDiri(uid, latestSaveRef.current?.day ?? 1));
   }, [playing, authUser]);
 
@@ -701,6 +736,14 @@ export default function App() {
     (next: Conduct) => {
       setConduct(next);
       persistConduct(next, authUser?.uid ?? null);
+    },
+    [authUser]
+  );
+
+  const updateFund = useCallback(
+    (next: Fund) => {
+      setFund(next);
+      persistFund(next, authUser?.uid ?? null);
     },
     [authUser]
   );
@@ -732,8 +775,8 @@ export default function App() {
       weather: weatherAt(clockDay, clockTime),
       outside: Boolean(at) && !roofOver(getWorldMap(at!.currentMap), at!.playerX, at!.playerY),
     };
-    updateDiri((d) => passTime(d, clockTime - felt.time, sky));
-  }, [clockDay, clockTime, updateDiri]);
+    updateDiri((d) => passTime(d, clockTime - felt.time, sky, ease(fund)));
+  }, [clockDay, clockTime, updateDiri, fund]);
 
   // Say it once when something runs low, not on every tick after
   useEffect(() => {
@@ -839,6 +882,7 @@ export default function App() {
       credit ||
       debtsOpen ||
       sprintOpen ||
+      impianOpen ||
       dawn ||
       upgradeShopOpen ||
       menuOpen ||
@@ -887,6 +931,8 @@ export default function App() {
       updateDebts(settled.book);
       const after = settleConduct(conduct, day + 1);
       updateConduct(after.conduct);
+      const tin = closeDay(fund, day, koperasiValue(save), save.cash);
+      updateFund(tin.fund);
       updateDiri((d) => pocket(nextDay(d, day + 1, asleepOnTime), after.saku));
       setBedOpen(false);
       setNearest(null);
@@ -901,7 +947,7 @@ export default function App() {
               currentMap: 'school',
               playerX: Math.round(HOME_WAKE.x * TILE_SIZE),
               playerY: Math.round(HOME_WAKE.y * TILE_SIZE),
-              cash: Math.max(0, prev.cash + settled.paid + after.cash),
+              cash: Math.max(0, prev.cash - tin.fromShop + settled.paid + after.cash),
               satisfaction: Math.max(1, Math.min(5, prev.satisfaction + bonus + after.mood)),
             }
           : prev
@@ -917,11 +963,11 @@ export default function App() {
             : 'Kamu tidur terlalu larut dan bangun kesiangan. Malam ini coba tidur lebih awal.'
         } ${daySummary(diri)}`,
         sky: [forecast(day + 1), advice(day + 1, diri.owned.includes('payung'))].filter(Boolean).join(' '),
-        kabar: [...after.news, ...settled.news].join(' '),
+        kabar: [...after.news, ...settled.news, tin.news].filter(Boolean).join(' '),
       });
       soundFX.playNotification();
     },
-    [save, habitLog, updateLog, diri, updateDiri, debts, updateDebts, conduct, updateConduct]
+    [save, habitLog, updateLog, diri, updateDiri, debts, updateDebts, conduct, updateConduct, fund, updateFund]
   );
 
   useEffect(() => {
@@ -1037,6 +1083,9 @@ export default function App() {
     setConduct(EMPTY_CONDUCT);
     clearSprint(uid);
     setSprints(EMPTY_SPRINT);
+    clearFund(uid);
+    setFund({ ...EMPTY_FUND, morning: { day: fresh.day, value: koperasiValue(fresh) } });
+    setImpianOpen(false);
     incidentRef.current = null;
     setCredit(null);
     setDebtsOpen(false);
@@ -1289,6 +1338,55 @@ export default function App() {
     return outcome;
   };
 
+  const planDream = (id: DreamId, share: number, tries: number) => {
+    if (!save) return;
+    const { fund: next, score } = startPlan(fund, id, share, save.day, tries);
+    updateFund(next);
+    if (score) setSave((prev) => (prev ? { ...prev, numeracyPoints: prev.numeracyPoints + score } : prev));
+    setNotice(`Hitunganmu tepat.${score ? ` +${score} skor.` : ''} Menabung untuk ${dreamById(id).title.toLowerCase()} dimulai.`);
+  };
+
+  const giveToDream = (amount: number) => {
+    if (!save || diri.dompet < amount || didToday(diri, 'impian')) return;
+    updateDiri((d) => affect(earn(markToday(d, 'impian'), 'Iuran impian bersama', -amount), { ceria: 4 }));
+    updateFund(give(fund, save.day, amount));
+    soundFX.playCoin();
+  };
+
+  /** The tin is spent, the thing is there, and whoever gains from it says so. */
+  const fulfilDream = () => {
+    if (!save || !fund.plan) return;
+    const { id } = fund.plan;
+    if (id === 'wisata' && save.timeMinutes > TRIP_LEAVES_BY) {
+      setImpianOpen(false);
+      setNotice('Sudah terlalu sore untuk berangkat. Wujudkan besok sebelum pukul 14.00.');
+      return;
+    }
+    const next = fulfil(fund, save.day);
+    if (!next) return;
+    updateFund(next);
+    setImpianOpen(false);
+    updateDiri((d) => affect(d, { ceria: id === 'wisata' ? 100 : 15 }));
+    setSave((prev) =>
+      prev
+        ? {
+            ...prev,
+            numeracyPoints: prev.numeracyPoints + FULFIL_SCORE,
+            satisfaction: Math.min(5, prev.satisfaction + 0.2),
+            timeMinutes: id === 'wisata' ? spend(prev.timeMinutes, 180) : prev.timeMinutes,
+          }
+        : prev
+    );
+    soundFX.playSuccess();
+    setDialogLines([
+      { ...DREAM_THANKS[id], expression: 'happy' },
+      {
+        speakerId: 'bu_rahma', speakerName: 'Bu Rahma', speakerRole: 'Pembina Koperasi', expression: 'happy',
+        text: `+${FULFIL_SCORE} skor. Uangnya dari iuran anggota, untung koperasi, dan bantuan sekolah. Kalian menghitung, menabung, lalu menepatinya.`,
+      },
+    ]);
+  };
+
   const guideBonus = (m: BonusMission) => {
     const at = bonusStop(bonus)?.at ?? m.from;
     setGuide({ id: at.id, label: at.name, map: at.map });
@@ -1532,6 +1630,10 @@ export default function App() {
           );
           return;
         }
+        if (id === 'obj_papan_impian') {
+          setImpianOpen(true);
+          return;
+        }
         if (id === 'obj_papan_hitung') {
           setSprintOpen(true);
           return;
@@ -1622,7 +1724,7 @@ export default function App() {
               speakerName: 'Sari',
               speakerRole: 'Bendahara Koperasi',
               expression: save.chapter === 4 ? 'annoyed' : 'happy',
-              text: `Hai ${save.profile.name}! Aku lagi merapikan nota koperasi nih. ${hintLine}`,
+              text: `Hai ${save.profile.name}! Aku lagi merapikan nota koperasi nih. Teman-teman menunggu rencanamu di Papan Impian, di depan koperasi. ${hintLine}`,
             },
           ]);
         } else if (id === 'npc_dimas') {
@@ -1799,6 +1901,7 @@ export default function App() {
       const meal = homeMeal(save.timeMinutes);
       const sold = data.id === 'habit_bank_sampah' && !didToday(diri, 'bank_sampah');
       updateDiri((d) => afterJob(d, data.id, meal));
+      if (data.id === 'habit_pojok_baca' && isDone(fund, 'bacaan')) updateDiri((d) => affect(d, { ceria: 8 }));
       if (sold) setNotice('Botol bekasmu laku Rp4.000. Uangnya masuk ke dompetmu.');
     }
     // A buyer notices who is serving: worn, grubby or glum halves the goodwill
@@ -1993,6 +2096,9 @@ export default function App() {
     setConduct(EMPTY_CONDUCT);
     clearSprint(uid);
     setSprints(EMPTY_SPRINT);
+    clearFund(uid);
+    setFund(EMPTY_FUND);
+    setImpianOpen(false);
     incidentRef.current = null;
     setCredit(null);
     setDebtsOpen(false);
@@ -2045,7 +2151,7 @@ export default function App() {
       tired,
       weather,
       umbrella: diri.owned.includes('payung'),
-      fittings: { ...save.upgrades, stage: coopStage(save).id },
+      fittings: { ...save.upgrades, stage: coopStage(save).id, ...built(fund) },
     };
   }, [
     save,
@@ -2187,6 +2293,19 @@ export default function App() {
       )}
 
       {credit && save && <CreditModal ask={credit} book={debts} day={save.day} displayDevice={displayDevice} onDecide={decideCredit} />}
+      {impianOpen && save && (
+        <ImpianModal
+          fund={fund}
+          grade={save.profile.gradeLevel}
+          dompet={diri.dompet}
+          gaveToday={didToday(diri, 'impian')}
+          displayDevice={displayDevice}
+          onPlan={planDream}
+          onGive={giveToDream}
+          onFulfil={fulfilDream}
+          onClose={() => setImpianOpen(false)}
+        />
+      )}
       {sprintOpen && save && (
         <SprintModal
           log={sprints}
@@ -2270,9 +2389,9 @@ export default function App() {
         >
           <span className="font-display text-4xl font-bold">Hari ke-{dawn.day}</span>
           <span className="font-mono-num text-2xl text-amber-300">{dawn.time}</span>
-          <span className="max-w-md text-base">{dawn.text}</span>
-          <span className="mt-2 max-w-md text-base text-[#BFDBFE]">{dawn.sky}</span>
-          {dawn.kabar && <span className="mt-2 max-w-md text-base text-[#FDE68A]">{dawn.kabar}</span>}
+          <span className="max-w-md [@media(max-height:480px)]:max-w-2xl text-base">{dawn.text}</span>
+          <span className="mt-2 max-w-md [@media(max-height:480px)]:max-w-2xl text-base text-[#BFDBFE]">{dawn.sky}</span>
+          {dawn.kabar && <span className="mt-2 max-w-md [@media(max-height:480px)]:max-w-2xl text-base text-[#FDE68A]">{dawn.kabar}</span>}
         </button>
       )}
 
@@ -2383,6 +2502,7 @@ export default function App() {
         bonus={bonus}
         conduct={conduct}
         sprints={sprints}
+        fund={fund}
         onGuideBonus={guideBonus}
         onDropBonus={() => {
           updateBonus(dropBonus(bonus));

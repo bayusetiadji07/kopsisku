@@ -10,6 +10,7 @@ import {
 } from '../types/game';
 import { BonusLog, BonusMission, bonusDone } from '../utils/bonus';
 import { Conduct, decided } from '../utils/conduct';
+import { DREAMS, Fund, dreamById } from '../utils/impian';
 import { Nilai } from '../utils/incidents';
 import { SPRINTS, SprintLog } from '../utils/sprint';
 import { downloadRekapCSV, formatRupiah } from '../utils/storage';
@@ -24,6 +25,7 @@ interface QuestLogModalProps {
   bonus: BonusLog;
   conduct: Conduct;
   sprints: SprintLog;
+  fund: Fund;
   onGuideBonus: (m: BonusMission) => void;
   onDropBonus: () => void;
   displayDevice?: ResolvedDevice;
@@ -52,6 +54,7 @@ export function QuestLogModal({
   bonus,
   conduct,
   sprints,
+  fund,
   onGuideBonus,
   onDropBonus,
   displayDevice = 'desktop',
@@ -321,6 +324,16 @@ export function QuestLogModal({
                   ))}
                 </dl>
               )}
+            </section>
+
+            <section className="p-4 rounded-xl bg-white border border-[#E5D3B3]">
+              <h3 className="text-sm font-bold">Impian bersama</h3>
+              <p className="mt-1 text-sm text-[#5D473A]">
+                {fund.done.length
+                  ? `Terwujud ${fund.done.length} dari ${DREAMS.length}: ${fund.done.map((d) => `${dreamById(d.id).title} (hari ${d.day})`).join(', ')}.`
+                  : 'Belum ada yang terwujud. Papannya ada di halaman, di depan koperasi.'}
+                {fund.plan && ` Sedang menabung untuk ${dreamById(fund.plan.id).title.toLowerCase()}, terkumpul ${formatRupiah(fund.saved)}.`}
+              </p>
             </section>
 
             <section className="p-4 rounded-xl bg-white border border-[#E5D3B3]">
