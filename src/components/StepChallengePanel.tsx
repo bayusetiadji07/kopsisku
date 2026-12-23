@@ -23,6 +23,7 @@ import { formatRupiah, parseNumericInput } from '../utils/storage';
 import { ChallengeOutcomeMeta, HINT_TITLES } from './ChallengePanel';
 import { CharacterPortrait } from './CharacterPortrait';
 import { NumberPad } from './NumberPad';
+import { ShelfPicker } from './ShelfPicker';
 
 interface StepChallengePanelProps {
   challenge: ChallengeData;
@@ -66,6 +67,8 @@ export function StepChallengePanel({
   const [choice, setChoice] = useState<string | null>(null);
   /** Notes handed over so far, by value. */
   const [given, setGiven] = useState<Record<number, number>>({});
+  /** Goods in the buyer's bag, by id. */
+  const [bag, setBag] = useState<Record<string, number>>({});
   const [solved, setSolved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPad, setShowPad] = useState(isIfp || displayDevice === 'tablet');
@@ -102,6 +105,10 @@ export function StepChallengePanel({
     if (step.inputType === 'choice') {
       if (!choice) return reject('Pilih dulu salah satu jawaban.');
       right = choice === step.expectedChoiceId;
+    } else if (step.inputType === 'basket') {
+      if (!Object.values(bag).some(Boolean)) return reject('Ambil dulu barangnya dari rak.');
+      right = step.shelf!.every((i) => (bag[i.id] ?? 0) === (step.wanted![i.id] ?? 0));
+      message = 'Isi kantong belum cocok dengan catatan. Baca lagi nama barang dan jumlahnya.';
     } else if (step.inputType === 'cash') {
       if (handed === 0) return reject('Ambil dulu uang dari laci.');
       right = handed === step.expectedAnswer;
@@ -131,6 +138,7 @@ export function StepChallengePanel({
       setText('');
       setChoice(null);
       setGiven({});
+      setBag({});
       setSolved(false);
       setError(null);
       return;
@@ -152,6 +160,15 @@ export function StepChallengePanel({
     soundFX.playBlip(by > 0 ? 620 : 400, 0.03, 0.05);
     setGiven((g) => ({ ...g, [value]: Math.max(0, (g[value] ?? 0) + by) }));
   };
+
+  const moveGood = (id: string, by: 1 | -1) => {
+    if (solved) return;
+    soundFX.playBlip(by > 0 ? 620 : 400, 0.03, 0.05);
+    setBag((b) => ({ ...b, [id]: Math.max(0, (b[id] ?? 0) + by) }));
+  };
+
+  // Figures of this step, such as the receipt once the bag is filled
+  const table = step.table ?? challenge.table;
 
   const maxBar = Math.max(1, ...(challenge.chart?.bars.map((b) => b.value) ?? []));
   const body = isIfp ? 'text-base sm:text-lg' : 'text-sm sm:text-[15px]';
@@ -226,7 +243,7 @@ export function StepChallengePanel({
         <div>
         <p className={`mt-3.5 leading-relaxed font-medium ${body}`}>{challenge.prompt}</p>
 
-        {challenge.passage && (
+        {challenge.passage && !step.table && (
           <article className="mt-3 p-3.5 sm:p-4 rounded-xl bg-white border border-[#E5D3B3]">
             <h3 className="font-display font-bold text-base sm:text-lg leading-tight">{challenge.passage.title}</h3>
             <p className="text-xs text-[#6D5647] mt-0.5">{challenge.passage.byline}</p>
@@ -245,18 +262,18 @@ export function StepChallengePanel({
           ))}
         </dl>}
 
-        {challenge.table && (
+        {table && (
           <div className="mt-3 overflow-x-auto rounded-xl border border-[#E5D3B3] bg-white">
             <table className="w-full text-xs sm:text-sm text-left">
               <thead className="bg-[#F5ECD8] text-[#3E2723]">
                 <tr>
-                  {challenge.table.head.map((h, i) => (
+                  {table.head.map((h, i) => (
                     <th key={h} className={`px-3 py-2 font-bold ${i ? 'text-right' : ''}`}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EFE4D0]">
-                {challenge.table.rows.map((cells) => (
+                {table.rows.map((cells) => (
                   <tr key={cells.join('|')}>
                     {cells.map((c, i) => (
                       <td key={i} className={`px-3 py-1.5 ${i ? 'text-right font-mono-num' : 'font-semibold'}`}>{c}</td>
@@ -348,7 +365,7 @@ export function StepChallengePanel({
             {step.inputType === 'cash' && (
               <div className="mt-3">
                 <p className="text-xs font-bold text-[#5D473A]">Laci uang (ketuk untuk mengambil)</p>
-                <div className="mt-1.5 grid grid-cols-3 sm:grid-cols-7 lg:grid-cols-4 gap-2">
+                <div className="cash-drawer mt-1.5 grid grid-cols-3 sm:grid-cols-7 lg:grid-cols-4 gap-2">
                   {step.drawer!.map(({ value, count }) => {
                     const left = count - (given[value] ?? 0);
                     return (
@@ -391,7 +408,11 @@ export function StepChallengePanel({
               </div>
             )}
 
-            {step.inputType !== 'choice' && step.inputType !== 'cash' && (
+            {step.inputType === 'basket' && (
+              <ShelfPicker items={step.shelf!} bag={bag} locked={solved} onMove={moveGood} />
+            )}
+
+            {step.inputType !== 'choice' && step.inputType !== 'cash' && step.inputType !== 'basket' && (
               <div className="mt-3">
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <label htmlFor="step-input" className={`font-bold text-[#5D473A] ${isIfp ? 'text-sm' : 'text-xs'}`}>
@@ -483,7 +504,7 @@ export function StepChallengePanel({
                   type="submit"
                   className="min-h-[46px] px-5 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white font-bold text-sm cursor-pointer"
                 >
-                  {step.inputType === 'cash' ? 'Serahkan Kembalian' : 'Periksa Jawaban'}
+                  {step.inputType === 'cash' ? 'Serahkan Kembalian' : step.inputType === 'basket' ? 'Bungkus Pesanan' : 'Periksa Jawaban'}
                 </button>
               )}
             </div>

@@ -43,6 +43,7 @@ import {
 } from './components/ChallengePanel';
 import { BelanjaModal } from './components/BelanjaModal';
 import { Choice, ChoiceModal } from './components/ChoiceModal';
+import { CreditAsk, CreditModal, DebtBookModal } from './components/DebtModals';
 import { DiriModal } from './components/DiriModal';
 import { MapModal } from './components/MiniMap';
 import { ChapterCutscene } from './components/ChapterCutscene';
@@ -69,6 +70,7 @@ import {
   InteractableType,
   MapId,
   PlayerGender,
+  ShelfStock,
   TimePhase,
   UniformId,
 } from './types/game';
@@ -83,7 +85,6 @@ import {
   generateBab6ShuChallenge,
   generateGrosirChallenge,
   generateHppMarginChallenge,
-  generateKasirChallenge,
   generateKedaluwarsaChallenge,
   generatePapanHargaChallenge,
   generateRandomEventChallenge,
@@ -96,7 +97,6 @@ import {
   generateDataCuaca,
   generateDataPengunjung,
   generateDiskonBertingkat,
-  generateKasirLengkap,
   generateKemasUlang,
   generatePanenKebun,
   generatePesanStok,
@@ -148,6 +148,21 @@ import {
   rewardOf,
   takeBonus,
 } from './utils/bonus';
+import {
+  DebtBook,
+  EMPTY_BOOK,
+  Terms,
+  addDebt,
+  askDebt,
+  canAsk,
+  checkRules,
+  clearDebts,
+  loadDebts,
+  owedBy,
+  persistDebts,
+  settleDebts,
+} from './utils/debt';
+import { BUYERS, drawFor, generateLayani } from './utils/serve';
 import { generateAmanah } from './utils/habitChallenges';
 import {
   EMPTY_LOG,
@@ -229,7 +244,6 @@ const STATION_JOBS: Partial<
   npc_pak_budi: (grade) => (Math.random() < 0.5 ? generateDataCuaca(grade) : generateDataPengunjung(grade)),
   npc_bu_ijah: generateStrategiHarga,
   npc_bang_jali: generateDiskonBertingkat,
-  obj_buku_utang: generateBukuUtang,
   obj_gudang: generatePesanStok,
   obj_kebun: generatePanenKebun,
   obj_timbangan: generateKemasUlang,
@@ -287,7 +301,7 @@ function buildStoryChallenge(
     case 'challenge_b2_harga':
       return generatePapanHargaChallenge(grade, 'bab2');
     case 'challenge_b3_istirahat':
-      return generateKasirLengkap(grade, 'bab3', 'Riko (8B)');
+      return generateLayani(grade, { mode: 'bab3', buyer: 'Riko (8B)' });
     case 'challenge_b2_warung':
       return generateStrategiHarga(grade);
     case 'challenge_b3_resep':
@@ -307,6 +321,9 @@ function buildStoryChallenge(
       return generateBab6ShuChallenge(grade, save.profile.name);
   }
 }
+
+/** For a decision on credit that keeps to the co-op's rules. */
+const CREDIT_SCORE = 25;
 
 const bonusLine = (p: Person, text: string): DialogLine => ({
   speakerId: p.speaker,
@@ -352,6 +369,10 @@ export default function App() {
   const [guide, setGuide] = useState<{ id: InteractableType; label: string; map?: MapId } | null>(null);
   const [bonus, setBonus] = useState<BonusLog>(EMPTY_BONUS);
   const [reward, setReward] = useState<Reward | null>(null);
+  const [debts, setDebts] = useState<DebtBook>(EMPTY_BOOK);
+  /** A buyer waiting to hear whether they may owe the rest. */
+  const [credit, setCredit] = useState<(CreditAsk & { goods: ShelfStock }) | null>(null);
+  const [debtsOpen, setDebtsOpen] = useState(false);
   const [diri, setDiri] = useState<Diri>(() => newDiri(1));
   const [tired, setTired] = useState(false);
   const [diriOpen, setDiriOpen] = useState(false);
@@ -373,7 +394,7 @@ export default function App() {
   const demandRef = useRef('');
   const skyRef = useRef<string | null>(null);
   /** The dark between one day and the next. */
-  const [dawn, setDawn] = useState<{ day: number; time: string; text: string; sky: string } | null>(null);
+  const [dawn, setDawn] = useState<{ day: number; time: string; text: string; sky: string; utang: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const [cashierFeedback, setCashierFeedback] = useState<{
@@ -636,8 +657,17 @@ export default function App() {
     const uid = authUser?.uid ?? null;
     setHabitLog(loadHabitLog(uid));
     setBonus(loadBonus(uid));
+    setDebts(loadDebts(uid));
     setDiri(loadDiri(uid, latestSaveRef.current?.day ?? 1));
   }, [playing, authUser]);
+
+  const updateDebts = useCallback(
+    (next: DebtBook) => {
+      setDebts(next);
+      persistDebts(next, authUser?.uid ?? null);
+    },
+    [authUser]
+  );
 
   const updateDiri = useCallback(
     (change: (d: Diri) => Diri) => {
@@ -769,6 +799,8 @@ export default function App() {
       shopOpen ||
       choice ||
       reward ||
+      credit ||
+      debtsOpen ||
       dawn ||
       upgradeShopOpen ||
       menuOpen ||
@@ -814,6 +846,8 @@ export default function App() {
       const bonus = healthyDayBonus(done);
       const wake = asleepOnTime ? WAKE_EARLY : WAKE_LATE;
       updateDiri((d) => nextDay(d, day + 1, asleepOnTime));
+      const settled = settleDebts(debts, day + 1);
+      updateDebts(settled.book);
       setBedOpen(false);
       setNearest(null);
       setGuide(null);
@@ -827,6 +861,7 @@ export default function App() {
               currentMap: 'school',
               playerX: Math.round(HOME_WAKE.x * TILE_SIZE),
               playerY: Math.round(HOME_WAKE.y * TILE_SIZE),
+              cash: prev.cash + settled.paid,
               satisfaction: Math.min(5, prev.satisfaction + bonus),
             }
           : prev
@@ -842,10 +877,11 @@ export default function App() {
             : 'Kamu tidur terlalu larut dan bangun kesiangan. Malam ini coba tidur lebih awal.'
         } ${daySummary(diri)}`,
         sky: [forecast(day + 1), advice(day + 1, diri.owned.includes('payung'))].filter(Boolean).join(' '),
+        utang: settled.news.join(' '),
       });
       soundFX.playNotification();
     },
-    [save, habitLog, updateLog, diri, updateDiri]
+    [save, habitLog, updateLog, diri, updateDiri, debts, updateDebts]
   );
 
   useEffect(() => {
@@ -955,6 +991,10 @@ export default function App() {
     setHabitLog(EMPTY_LOG);
     clearBonus(uid);
     setBonus(EMPTY_BONUS);
+    clearDebts(uid);
+    setDebts(EMPTY_BOOK);
+    setCredit(null);
+    setDebtsOpen(false);
     setReward(null);
     clearDiri(uid);
     setDiri(newDiri(1));
@@ -1116,6 +1156,57 @@ export default function App() {
     },
     [authUser]
   );
+
+  const decideCredit = (terms: Terms | null) => {
+    if (!credit || !save) return;
+    const { who, short, paid, goods } = credit;
+    const broken = checkRules(debts, who, short).filter((r) => !r.ok);
+    const wise = terms ? broken.length === 0 : broken.length > 0;
+    setCredit(null);
+    updateDebts(terms ? addDebt(debts, who, short, terms, save.day) : { ...debts, askedDay: save.day });
+    // Goods the buyer could not pay for go back on the shelf
+    const share = terms ? 0 : short / (short + paid);
+    const mood = terms ? 0.15 : wise ? 0 : -0.1;
+    setSave((prev) => {
+      if (!prev) return prev;
+      const cap = shelfCapacity(prev.upgrades);
+      const took = drawFor(goods, saleDraw(prev.upgrades));
+      const back = (k: keyof ShelfStock) => Math.min(cap, prev.stock[k] + Math.round(took[k] * share));
+      return {
+        ...prev,
+        numeracyPoints: prev.numeracyPoints + (wise ? CREDIT_SCORE : 0),
+        satisfaction: Math.max(1, Math.min(5, prev.satisfaction + mood)),
+        stock: { alatTulis: back('alatTulis'), snack: back('snack'), atribut: back('atribut') },
+      };
+    });
+    const why = broken.map((r) => r.why).join(', dan ');
+    setDialogLines([
+      {
+        speakerId: 'bu_rahma',
+        speakerName: 'Bu Rahma',
+        speakerRole: 'Pembina Koperasi',
+        expression: wise ? 'happy' : 'normal',
+        text: terms
+          ? wise
+            ? `Keputusan yang tepat, +${CREDIT_SCORE} skor. ${who} memenuhi ketiga aturan. Janji bayarnya sudah tercatat di Buku Utang.`
+            : `Hati-hati. Ini melanggar aturan karena ${why}. Kalau nanti telat, tagih lewat Buku Utang.`
+          : wise
+          ? `Keputusan yang tepat, +${CREDIT_SCORE} skor. ${who} belum boleh berutang karena ${why}.`
+          : `Tidak apa-apa. Sebenarnya ${who} memenuhi ketiga aturan, jadi lain kali boleh kamu percaya.`,
+      },
+    ]);
+  };
+
+  const remindDebtor = (id: number, tone: Parameters<typeof askDebt>[2]): string => {
+    if (!save) return '';
+    const { book, paid, mood, says } = askDebt(debts, id, tone, save.day);
+    updateDebts(book);
+    if (paid) soundFX.playSuccess();
+    setSave((prev) =>
+      prev ? { ...prev, cash: prev.cash + paid, satisfaction: Math.max(1, Math.min(5, prev.satisfaction + mood)) } : prev
+    );
+    return says;
+  };
 
   const guideBonus = (m: BonusMission) => {
     const at = bonusStop(bonus)?.at ?? m.from;
@@ -1347,13 +1438,21 @@ export default function App() {
         // 4. Direct Station Challenges
         if (id === 'obj_kasir') {
           // The prompt names whoever is at the front: "Layani Riko (Puas)"
-          const buyer = nearest?.actionLabel.match(/^Layani (.+) \(/)?.[1];
+          const front = nearest?.actionLabel.match(/^Layani (.+) \(/)?.[1];
+          const buyer = front ?? BUYERS[Math.floor(Math.random() * BUYERS.length)];
+          const asks = save.chapter >= 3 && canAsk(debts, save.day) && Math.random() < 0.45;
           openChallenge(
-            Math.random() < 0.7
-              ? generateKasirLengkap(grade, 'free', buyer)
-              : generateKasirChallenge(grade, 'free', buyer ?? 'Siswa Antrean'),
+            generateLayani(grade, {
+              buyer,
+              stock: save.stock,
+              credit: asks ? { owed: owedBy(debts, buyer) } : undefined,
+            }),
             false
           );
+          return;
+        }
+        if (id === 'obj_buku_utang') {
+          setDebtsOpen(true);
           return;
         }
         if (id === 'obj_papan_harga') {
@@ -1501,6 +1600,7 @@ export default function App() {
       bonus,
       updateBonus,
       payBonus,
+      debts,
     ]
   );
 
@@ -1653,7 +1753,7 @@ export default function App() {
       if (data.stationKind === 'kasir') {
         const sale = applyCashierSale(
           prev.stock,
-          withDemand(saleDraw(prev.upgrades), market),
+          data.goods ? drawFor(data.goods, withDemand(saleDraw(prev.upgrades), market)) : withDemand(saleDraw(prev.upgrades), market),
           capacity
         );
         nextStock = sale.stock;
@@ -1732,6 +1832,8 @@ export default function App() {
         setDialogLines([bonusLine(mission.from, mission.thanks)]);
         payBonus(mission);
       }
+    } else if (data.credit) {
+      setCredit({ ...data.credit, goods: data.goods! });
     } else if (data.stationKind !== 'event' && data.stationKind !== 'kebiasaan' && Math.random() < 0.25) {
       window.setTimeout(() => {
         // Something else may have come up meanwhile, such as a new stage
@@ -1786,6 +1888,10 @@ export default function App() {
     setHabitLog(EMPTY_LOG);
     clearBonus(uid);
     setBonus(EMPTY_BONUS);
+    clearDebts(uid);
+    setDebts(EMPTY_BOOK);
+    setCredit(null);
+    setDebtsOpen(false);
     setReward(null);
     clearDiri(uid);
     setDiri(newDiri(1));
@@ -1976,6 +2082,20 @@ export default function App() {
         />
       )}
 
+      {credit && save && <CreditModal ask={credit} book={debts} day={save.day} displayDevice={displayDevice} onDecide={decideCredit} />}
+      {debtsOpen && save && (
+        <DebtBookModal
+          book={debts}
+          day={save.day}
+          displayDevice={displayDevice}
+          onAsk={remindDebtor}
+          onPractice={() => {
+            setDebtsOpen(false);
+            openChallenge(generateBukuUtang(save.profile.gradeLevel), false);
+          }}
+          onClose={() => setDebtsOpen(false)}
+        />
+      )}
       {choice && <ChoiceModal choice={choice} displayDevice={displayDevice} onClose={() => setChoice(null)} />}
 
       {reward && !dialogLines && <BonusReward reward={reward} displayDevice={displayDevice} onClose={() => { setReward(null); soundFX.playSuccess(); setCoinBurstSeq((n) => n + 1); }} />}
@@ -2036,6 +2156,7 @@ export default function App() {
           <span className="font-mono-num text-2xl text-amber-300">{dawn.time}</span>
           <span className="max-w-md text-base">{dawn.text}</span>
           <span className="mt-2 max-w-md text-base text-[#BFDBFE]">{dawn.sky}</span>
+          {dawn.utang && <span className="mt-2 max-w-md text-base text-[#FDE68A]">{dawn.utang}</span>}
         </button>
       )}
 
