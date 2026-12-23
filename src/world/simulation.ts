@@ -624,6 +624,13 @@ export class WorldSim {
         const x = npc.x + Math.cos(angle) * step;
         const y = npc.y + Math.sin(angle) * step;
         if (this.grid.isFree(x, y)) Object.assign(npc, { x, y });
+        // Nudged off the line, the next leg may now cut the corner of a wall
+        const [next] = npc.path;
+        if (next && npc.goal && wallBetween(npc.x, npc.y, next.x, next.y, this.solids)) {
+          const { goal } = npc;
+          npc.goal = null;
+          this.walkTo(npc, goal, 0, 0);
+        }
         // The place is taken: standing next to it is close enough
         if (npc.goal && Math.hypot(npc.goal.x - npc.x, npc.goal.y - npc.y) < TILE_SIZE * 1.5) {
           Object.assign(npc, { path: [], goal: null, waitTimer: Math.max(npc.waitTimer, 2 + Math.random() * 5) });
